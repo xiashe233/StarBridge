@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Numerics;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Diagnostics;
+using Dalamud.Bindings.ImGui;
+namespace StarBridge;
+public sealed partial class Plugin {
+ void Selected(){
+  if(B("去衣柜勾选")){Navigate("我的衣柜");batch=true;}
+  Same();if(Mini("清空勾选"))selection.Clear();
+  Wrap(selection.Count==0?"尚未选择模组":string.Join("  /  ",selection.Take(8).Select(x=>list.GetValueOrDefault(x,x)))+(selection.Count>8?" 等":""));Div();
+ }
+ void Inspect(string id,bool swap=false){chooseTarget=swap;Run("detail",null,new[]{id});}
+ string Author(string id)=>Str(cards.GetValueOrDefault(id),"a","");
+ void FlipFav(string k){
+  if(!cfg.Favorites.Remove(k))cfg.Favorites.Add(k);Save();
+ }
+ void ToggleOne(string k,bool enabled){
+  var col=current;EnsureCollection(col);Toggle(k,enabled);Notice((enabled?"已启用  ":"已停用  ")+list[k]+"  ·  "+currentName);
+ }
+ void SplitOptions(){
+  var groups=Arr(detail,"groups");if(groups.Count==0)return;
+  Gold("拆出单组和默认资源");for(int i=0;i<groups.Count;i++){
+   if(Mini("导出##g"+i))Run("pack",new JsonObject{{"group",i}},new[]{focus});
+   Same();Wrap(groups[i].ToString());
+  }
+ }
+ void Workshop(){
+  Selected();Wrap("勾选一个模组，读取可换的同部位装备、舞蹈或同族发型。不会解锁新动作。");
+  if(selection.Count!=1)return;
+  string k=selection.First();
+  if(focus!=k||detail["sources"]==null){
+   if(Primary("识别模组目标")){Inspect(k,true);return;}
+   return;
+  }
+  var sources=detail["sources"].AsObject();
+  if(sources.Count==0){Wrap("没有适配的目标。");return;}
+  bool Matches(string s)=>section=="更换发型"?s.StartsWith("h")&&!s.Contains(':'):section=="更换舞蹈"?s.StartsWith("dance:"):!s.StartsWith("dance:")&&s.Contains(':');
+  if(!sources.Any(k=>Matches(k.Key))){Wrap("此模组没有该类目标。请选择相应的工坊栏目。");return;}
+  foreach(var kv in sources.Where(k=>Matches(k.Key))){
+   if(Mini("选择来源##"+kv.Key)){source=kv.Key;targets=new();Run("targets",new JsonObject{{"src",source}},new[]{k});}
+   Same();Wrap(kv.Value.ToString());
+  }
+  if(source==""||!Matches(source))return;
+  Gold("目标搜索  ·  "+Str(sources,source));if(Edit("target",ref targetQuery,0,100))targetPage=0;
+  var results=targets.Select(x=>x.ToString()).Where(x=>x.Contains(targetQuery,StringComparison.OrdinalIgnoreCase)).ToList();
+  Pager("move",ref targetPage,results.Count,9);int idx=0;
+  foreach(string t in results.Skip(targetPage*9).Take(9)){
+   if(Mini("生成副本##t"+idx++))Ask("将副本换到 "+t+"，保留原包。完成后请关闭原版再启用副本。",()=>Run("move",new JsonObject{{"src",source},{"target",t}},new[]{k}));
+   Same();Wrap(t);
+  }
+ }
+ void Packing(){
+  Selected();
+  Wrap("勾选一个可导出完整包，多个则合并独立资源。只导出一组选项时请进入模组详情。");
+  if(Primary(section=="合并模组"?"合并为新 PMP":"导出完整 PMP")){if(section=="合并模组"?selection.Count<2:selection.Count!=1)throw new Exception("合并需要至少两个模组，单独导出请勾选一个");Run("pack");}
+  Same();if(B("打开导出目录")){var d=Path.Combine(data,"导出");Directory.CreateDirectory(d);OpenDir(d);}
+  if(selection.Count==1&&B("拆分选项"))Inspect(selection.First());
+ }
+ void Looks(){
+  Selected();Gold("新搭配   ·   保存当前编辑合集内的选项");Edit("look",ref lookName,W()-90*u,80);Same();
+  if(B("保存")){
+   var name=lookName.Trim();var keys=selection.ToArray();var id=current;
+   if(name==""||keys.Length==0||keys.Length>250)throw new Exception("请填写名称并选择 1 到 250 个模组");
+   Ask("保存搭配 "+name+"？同名搭配会被替换。",()=>{
+    EnsureCollection(id);cfg.Looks[name]=keys.Select(x=>new Item(x,State(x).settings)).ToList();Save();message="搭配已保存";lookName="";
+   });
+  }
+  Div();Wrap("切换将关闭上一套独有的模组。只改变当前编辑合集，不会更换角色实际穿戴。");
+  int i=0;
+  void Look(string name,List<Item> items,bool desktop){
+   ImGui.PushID(i++);
+   try{
+    if(Mini("切换")){
+     Guid id=current;
+     Ask("将 "+name+" 应用到 "+currentName+"？",()=>{EnsureCollection(id);Notice(Apply(items,true));});
+    }
+    if(!desktop){Same();if(Mini("移除"))Ask("删除搭配记录 "+name+"？",()=>{cfg.Looks.Remove(name);Save();});}
+    Same();Wrap((desktop?"桌面   ":"游戏   ")+name+"   ·   "+items.Count+" 件");
+   }finally{ImGui.PopID();}
+  }
+  foreach(var kv in cfg.Looks)Look(kv.Key,kv.Value,false);
+  foreach(var item in outfits)Look(item.Name,item.Items,true);
+ }
+ void Api(){
+  Gold(useApi?"接口已启用    ·    "+model:"尚未启用接口    ·    使用 API 无需下载离线模型");
+  ApiPrivacy();
+  if(B("DeepSeek")){RevokeDownloadApi();endpoint="https://api.deepseek.com/chat/completions";model="deepseek-flash";token="";useApi=false;}
+  Same();if(B("Ollama 本机")){RevokeDownloadApi();endpoint="http://127.0.0.1:11434/v1/chat/completions";model="";token="";useApi=false;}
+  Gold("Chat Completions 完整地址");
+  if(Edit("ep",ref endpoint)){RevokeDownloadApi();token="";useApi=false;}
+  Wrap("模型名");if(Edit("model",ref model,0,200)){useApi=false;RevokeDownloadApi();}
+  Wrap("API Key   ·   本机可留空");if(Edit("api",ref token,0,512,true)){RevokeDownloadApi();useApi=false;}
+  if(B("测试模型列表"))Ask("连接 "+endpoint+" 查询模型？",()=>Run("test",api:true));
+  Same();if(B("查询 DeepSeek 余额"))Ask("使用本次密钥查询官方余额？",()=>Run("balance",api:true));
+  if(Primary(useApi?"停用接口并清空密钥":"使用此接口")){
+   RevokeDownloadApi();
+   if(useApi){useApi=false;token="";}
+   else if(!Uri.TryCreate(endpoint.Trim(),UriKind.Absolute,out var url)||!url.AbsolutePath.EndsWith("/chat/completions")||url.UserInfo!=""||url.Query!=""||url.Fragment!=""||url.Scheme!="https"&&!(url.IsLoopback&&url.Scheme=="http"))message="请填写兼容的完整接口地址，远程服务仅支持 HTTPS";
+   else if(string.IsNullOrWhiteSpace(model))message="请输入模型名";
+   else if(!url.IsLoopback&&string.IsNullOrWhiteSpace(token))message="请输入 API Key";
+   else{if(!cfg.Chosen32)SetMode(2);useApi=true;message="已选择 "+model+"。自动下载需另行授权。";}
+  }
+  Div();if(B("下载翻译设置"))Navigate("目录与监听");
+  Same();if(B("切换翻译方式"))Navigate("翻译方式");
+  Same();if(B("免责声明"))Navigate("免责声明");
+  if(cfg.Translate==2)Hint("自动 API 翻译需要到「目录与监听」单独授权。未授权时会先等待你确认。");
+ }
+ void Words(){
+  Gold(wordText);if(B("刷新词库"))Run("word");Same();if(B("导出 JSON"))Run("word",new JsonObject{{"mode","export"}});Same();if(B("导入 JSON"))ChooseFile("导入个人术语",s=>dictFile=s,".json");
+  if(dictFile.Length>0){Wrap(dictFile);if(B("确认合并术语"))Ask("同名术语会覆盖，确认合并？",()=>{Run("word",new JsonObject{{"mode","import"},{"file",dictFile}});dictFile="";});}
+  Wrap("原文和译文");Edit("en",ref srcWord,W()*.45f,4096);Same();Edit("zh",ref dstWord,0,4096);
+  if(Primary("保存术语"))Run("word",new JsonObject{{"mode","save"},{"src",srcWord},{"dst",dstWord}});
+  Same();if(B("删除个人术语"))Ask("删除此个人术语？已缓存的 API 译文会保留。",()=>Run("word",new JsonObject{{"mode","del"},{"src",srcWord}}));
+  Div();Wrap("搜索词条");if(Edit("qword",ref termQ,0,200))wordPage=0;
+  var found=words.Where(x=>(section=="翻译记忆"?x[2].ToString()=="记忆":x[2].ToString()=="术语")&&(termQ==""||x[0].ToString().Contains(termQ,StringComparison.OrdinalIgnoreCase)||x[1].ToString().Contains(termQ,StringComparison.OrdinalIgnoreCase))).ToList();
+  Pager("dict",ref wordPage,found.Count,10);int i=0;
+  foreach(var row in found.Skip(10*wordPage).Take(10)){
+   if(Mini("编辑##"+i++)){srcWord=row[0].ToString();dstWord=row[1].ToString();}
+   Same();Wrap(row[2]+"   "+row[0]+"  →  "+row[1]);
+  }
+ }
+}
+

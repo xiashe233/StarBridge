@@ -1,0 +1,8 @@
+# Windows x64 / CPython 3.12. Versions observed in the local build environment.
+Pillow==13.0.0
+numpy==2.3.5
+ctranslate2==4.9.4
+sentencepiece==0.2.3
+PyYAML==6.0.5
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11

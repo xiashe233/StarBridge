@@ -1,0 +1,10 @@
+# 第三方依赖与资源边界
+
+本说明为星匣 1.0 源码的依赖索引。仓库中的 GPL-3.0-only 声明仅适用于项目有权许可的自有源码。第三方项目、游戏数据、标识和用户模组不因本仓库的许可声明而改变权属。
+
+- [Dalamud](https://github.com/goatcorp/Dalamud) 提供宿主与界面绑定。[Penumbra](https://github.com/xivdev/Penumbra) 提供运行时 IPC。源码包未附带这些项目的 DLL。
+- [xivModdingFramework](https://github.com/TexTools/xivModdingFramework) 采用 GPL-3.0。StarConvert 直接引用该框架，源码在 src/StarConvert，编译命令在 build.ps1。框架由使用者的 TexTools 安装提供。未包含 TexTools 源码、框架 DLL 或转换器二进制。
+- [Lucide](https://lucide.dev/) 图标授权见 [Lucide-LICENSE.txt](Lucide-LICENSE.txt)。星匣星徽另计。
+- [Argos Translate](https://github.com/argosopentech/argos-translate) 英译中模型独立下载，原始 OPUS 模型的署名和许可见 [OPUS-MT.txt](OPUS-MT.txt)。源码包不含模型权重。
+- 本地引擎依赖 Python、Pillow、NumPy、CTranslate2、SentencePiece 和 PyYAML，使用 PyInstaller 构建。版本见 requirements.txt。原发行包中部分许可文本位于 StarCore/_internal/notices。若重发二进制，需按实际分发版本重新核对依赖、原生运行库、许可文本和相应源码提供义务。
+- 装备、动作与发型目录数据，以及游戏原始资源、Mod 和第三方预览图不随此源码快照提供。构建所用目录数据取自既有发行包。请在另行分发前确认相关权利。
