@@ -1,0 +1,25 @@
+[
+  {
+    "Name": "星匣 · FF14 模组管家",
+    "InternalName": "StarBridge",
+    "Author": "夏舍 · Xaes",
+    "AssemblyVersion": "1.0.0.0",
+    "ApplicableVersion": "any",
+    "DalamudApiLevel": 15,
+    "Description": "1.0 正式版。输入 /star 打开星匣，/star help 查看图文教程，/star sync 补登记。需要 Penumbra，请完整保留 StarCore 和 Icons.png，只启用一个星匣版本。首次使用可下载独立离线模型、选择 API 或仅安装。请先自行备份重要文件。",
+    "Punchline": "试穿截图做封面，在游戏里安装、汉化和管理 Penumbra 模组。",
+    "Tags": [
+      "Penumbra",
+      "Xaes",
+      "汉化",
+      "模组"
+    ],
+    "LoadPriority": 0,
+    "RepoUrl": "https://github.com/xiashe233/StarBridge",
+    "DownloadLinkInstall": "https://github.com/xiashe233/StarBridge/releases/download/v1.0.0.0/StarBridge.zip",
+    "DownloadLinkUpdate": "https://github.com/xiashe233/StarBridge/releases/download/v1.0.0.0/StarBridge.zip",
+    "LastUpdate": 1798019487,
+    "IsHide": false,
+    "IsTestingExclusive": false
+  }
+]
