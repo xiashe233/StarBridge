@@ -1,4 +1,7 @@
-# 星匣 StarBridge
+<p align="center">
+  <img src="./icon.png" width="120" height="120" alt="星匣冰蓝星徽">
+</p>
+<h1 align="center">星匣 StarBridge</h1>
 
 **星匣是一款 FF14 卫月插件，用来在游戏里安装、汉化和管理 Penumbra 模组。** 它内置了桥接功能，装好 Penumbra 和星匣就能开始使用。
 
