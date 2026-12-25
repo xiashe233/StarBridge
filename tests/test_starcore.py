@@ -187,6 +187,31 @@ class Rename(Case):
         self.assertEqual(r['renames'], {k: [dict(old='款式', new='Style Pieces', options={'隐藏蝴蝶结': 'Hide Ribbon'})]})
 
 
+class Wear(unittest.TestCase):
+    def meta(self, *paths):
+        return dict(DefaultData=dict(Files={p: 'x' for p in paths}))
+
+    def test_outfit_slots_and_matching_items(self):
+        m = self.meta('chara/equipment/e0009/model/c0101e0009_top.mdl',
+                      'chara/equipment/e0100/model/c0201e0100_top.mdl',
+                      'chara/equipment/e0100/material/v0003/mt_c0201e0100_top_a.mtrl',
+                      'chara/equipment/e0100/model/c0201e0100_sho.mdl',
+                      'chara/accessory/a0012/model/c0101a0012_ear.mdl')
+        with mock.patch.dict(artisan.ITEMS, {('top', 100): [(1, 11), (3, 33)]}):
+            rows = artisan.wear(m)
+        # The set that covers two slots leads, and the item using material 3 is preferred.
+        self.assertEqual(rows, [['top', 100, [33]], ['sho', 100, []], ['top', 9, []], ['ear', 12, []]])
+
+    def test_texture_only_mod(self):
+        m = self.meta('chara/equipment/e0100/texture/v02_c0201e0100_dwn_n.tex')
+        with mock.patch.dict(artisan.ITEMS, {('dwn', 100): [(1, 11), (2, 22)]}):
+            self.assertEqual(artisan.wear(m), [['dwn', 100, [22]]])
+
+    def test_other_mods_have_nothing_to_wear(self):
+        self.assertEqual(artisan.wear(self.meta('chara/human/c0101/obj/hair/h0001/model/c0101h0001_hir.mdl',
+                                                'chara/weapon/w0101/obj/body/b0001/model/w0101b0001.mdl')), [])
+
+
 class Fetch(Case):
     def test_long_link_name_keeps_extension(self):
         buf = io.BytesIO()

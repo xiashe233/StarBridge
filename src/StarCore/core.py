@@ -329,7 +329,7 @@ def dispatch(q):
   for k,(md,m) in mods(root):
    try:
     cat,b,r=art.info(m)
-    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',cat=cat,body=' '.join(b+r),pic=displaypic(md.p.parent,m),bk=md.saved,left=len(md.select([False,True,True])),date=int(md.p.stat().st_ctime)))
+    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',cat=cat,body=' '.join(b+r),wear=art.wear(m),pic=displaypic(md.p.parent,m),bk=md.saved,left=len(md.select([False,True,True])),date=int(md.p.stat().st_ctime)))
    except Exception:continue
   return dict(cards=cards,msg=f'读取了 {len(cards)} 个可编辑模组')
  if op=='health':

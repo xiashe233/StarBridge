@@ -61,6 +61,23 @@ def info(m):
  races=sorted({int(x[1])//100 for k in ks if k.endswith('.mdl') for x in re.finditer(r'(?:/|_)c(\d{4})',k)})
  labels=['中原','高地','精灵','猫魅','鲁加','拉拉菲尔','敖龙','硌狮','维埃拉']
  return c,body,[labels[(r-1)//2]+('男' if r%2 else '女') for r in races if 1<=r<=18]
+WEAR=re.compile(r'chara/(?:equipment/e|accessory/a)(\d{4})/.*[ea]\d{4}_(met|top|glv|dwn|sho|ear|nek|wrs|rir|ril)[_.]')
+ITEMS=collections.defaultdict(list)
+for _,_slot,_set,_,_mat,_item in swap.GEAR:ITEMS[_slot,int(_set[1:])].append((_mat,_item))
+def wear(m):
+ # What to put on to see this mod: [slot, model number, best matching items].
+ # Models that cover the most slots come first, so a full outfit stays together.
+ found={}
+ for k in resources(m):
+  a=WEAR.match(k)
+  if not a:continue
+  mats=found.setdefault((a[2],int(a[1])),set())
+  v=re.search(r'/material/v(\d{4})/|/texture/v(\d{2})_',k)
+  if v:mats.add(int(v[1] or v[2]))
+ size=collections.Counter(n for _,n in found)
+ rows=sorted(found.items(),key=lambda x:(-size[x[0][1]],x[0][1],list(SLOT_ORDER).index(x[0][0])))
+ return [[slot,n,[i for mat,i in ITEMS.get((slot,n),()) if mat in mats][:8]] for (slot,n),mats in rows[:60]]
+SLOT_ORDER=('met','top','glv','dwn','sho','ear','nek','wrs','rir','ril')
 def thumbnail(p):
  with Image.open(p) as im:
   if im.width*im.height>32000000:raise ValueError('图片过大')

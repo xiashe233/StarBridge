@@ -143,6 +143,11 @@ public sealed partial class Plugin {
    Icon("Star",p+star-new Vector2(10*u),20*u,tint);
    if(fav)DL.AddCircleFilled(p+star,4.5f*u,C(tint),8);
   }else DrawCheck(p+Pt(14*u,grid?14*u:s.Y/2-11*u),mark);
+  var dress=Pt(s.X-68*u,29*u);bool canFit=grid&&!batch&&CanFit(k);
+  if(canFit){
+   DL.AddCircleFilled(p+dress,16*u,C(Col(0x161b25,.8f)),24);
+   Icon("Shirt",p+dress-new Vector2(10*u),20*u,fitting.Folder==k?Col(0xffd073):Vector4.One);
+  }
   var at=grid?Pt(15*u,info+15*u):Pt((batch?163:123)*u,13*u);
   string category=Str(c,"cat");
   string meta=string.Join("  ·  ",new[]{Author(k),category,grid?"":Str(c,"body"),grid?"":Tag(k)}.Where(x=>!string.IsNullOrWhiteSpace(x)));
@@ -152,11 +157,13 @@ public sealed partial class Plugin {
   Label(p+toggle-Pt(55*u,-2*u),on==null?"未读取":on.Value?"已启用":"未启用",on==true?good:muted,F*.84f);
   if(on.HasValue)ToggleDraw(p+toggle,on.Value);else Icon("CircleAlert",p+toggle+Pt(9*u,0),20*u,muted);
   if(hover||mark&&batch)Border(p,s,mark&&batch?teal:gold,r,2*u);
-  bool inStar=!batch&&Vector2.Distance(mouse,star)<=22*u;
+  bool inStar=!batch&&Vector2.Distance(mouse,star)<=19*u;
+  bool inDress=canFit&&Vector2.Distance(mouse,dress)<=18*u;
   bool inToggle=!batch&&mouse.X>=toggle.X-58*u&&Math.Abs(mouse.Y-toggle.Y-10*u)<17*u;
-  if(hover)ImGui.SetTooltip(inStar?fav?"取消收藏":"收藏":inToggle?on.HasValue?"切换当前合集的启用状态":"请检查 Penumbra 合集":name+"   ·   "+(batch?"点击勾选":"查看详情"));
+  if(hover)ImGui.SetTooltip(inDress?"立即试穿":inStar?fav?"取消收藏":"收藏":inToggle?on.HasValue?"切换当前合集的启用状态":"请检查 Penumbra 合集":name+"   ·   "+(batch?"点击勾选":"查看详情"));
   if(!clicked)return false;
   if(batch)Mark(k);
+  else if(inDress)StartFitting(k);
   else if(inStar)FlipFav(k);
   else if(inToggle&&on.HasValue)ToggleOne(k,!on.Value);
   else{Inspect(k);return true;}
@@ -207,7 +214,8 @@ public sealed partial class Plugin {
    }
    var on=EnabledNow(k);
    if(on.HasValue){Same();if(B(on.Value?"停用":"启用"))ToggleOne(k,!on.Value);}
-   if(Primary("汉化此模组")){selection.Clear();selection.Add(k);trSearch="";Navigate("批量汉化");}
+   if(CanFit(k)){if(Primary("立即试穿"))StartFitting(k);Same();}
+   if(B("汉化此模组")){selection.Clear();selection.Add(k);trSearch="";Navigate("批量汉化");}
    if(detail["sources"] is JsonObject src&&src.Count>0){Same();if(B(ToolPage())){selection.Clear();selection.Add(k);Navigate(ToolPage());}}
    Edit("tags",ref tags,W()-120*u,140);Same();if(B("保存标签")){cfg.Tags[k]=tags;Save();message="标签已保存";}
   }finally{ImGui.EndGroup();}

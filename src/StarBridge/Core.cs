@@ -18,7 +18,7 @@ public sealed partial class Plugin {
  FileDialogManager dialogs;
  sealed class Prefs {
   public bool Chosen32;
-  public bool WatchDownloads=true,AskPmp=false,Grid=true,MergeAlerts=true,Version31=false,Big=false;
+  public bool WatchDownloads=true,AskPmp=false,Grid=true,MergeAlerts=true,Version31=false,Big=false,AutoRedraw=false;
   public int AlertSeconds=0;
   public List<Receipt> Receipts=new();
   public bool Ready,Archive,Notify=true,Title,Description=true,Options=true,FilterOrigin;
@@ -78,14 +78,14 @@ public sealed partial class Plugin {
   catch(Exception e){message="设置未保存  "+e.Message;}
  }
  void Stop(){
-  disposed=true;EndPhoto();titleFace?.Dispose();modelCancel?.Cancel();token=pass=reviewPW="";Save();dialogs?.Reset();
+  disposed=true;EndPhoto();StopFitting();titleFace?.Dispose();modelCancel?.Cancel();token=pass=reviewPW="";Save();dialogs?.Reset();
   // A child finishes atomic writes on its own if the UI is unloaded.
  }
  void Show(){folded=false;opened=true;refresh=0;}
  void Settings(){Show();Navigate(cfg.Chosen32?"目录与监听":"翻译方式");}
  void Connected(bool state){if(state&&!connected){checkedIds.Clear();nextScan=0;refresh=0;cardsDirty=true;}connected=state;}
  void ChangedRoot(){
-  EndPhoto();
+  EndPhoto();StopFitting();
   ResetDownloadRoot();recentlySeen.Clear();checkedStates.Clear();diagnosis=repairInfo=null;repairMod=repairSrc=healthText="";lines=new();selection.Clear();editIds.Clear();cards.Clear();list.Clear();undo.Clear();
   if(path!=""){activeReceipt=null;waiting.Clear();review=null;}
   detail=new();targets=new();rows=new();confirm=null;focus="";current=Guid.Empty;cardsDirty=true;refresh=0;
@@ -208,7 +208,9 @@ public sealed partial class Plugin {
    case "detail":
     focus=j.Ids[0];detail=r;tags=Tag(focus);cover="";source="";targets=new();
     if(chooseTarget){selection.Clear();selection.Add(focus);Navigate(ToolPage());}else Navigate("模组详情");
-    chooseTarget=false;return;
+    chooseTarget=false;
+    if(photoAfterDetail==focus)BeginPhoto(focus);
+    photoAfterDetail="";return;
    case "word":words=Arr(r,"words");wordText=msg;wordPage=0;message=msg;return;
    case "health":diagnosis=r;lines=Arr(r,"lines");healthText=msg;healthPage=0;repairMod="";break;
    case "repairPreview":repairInfo=r;repairMod=j.Ids.Single();repairSrc=j.File;Navigate("模组体检");lastContent="";break;
@@ -264,7 +266,7 @@ public sealed partial class Plugin {
  }
  void Pump(){
   if(disposed)return;
-  CheckSetup();
+  CheckSetup();FittingTick();
   if(task?.IsCompleted==true){
    var ended=task;var completed=job;task=null;job=null;
    try{Result(ended.IsCompletedSuccessfully?ended.Result:new JsonObject{{"error",ended.Exception?.GetBaseException().Message??"处理程序已取消"}},completed);}

@@ -13,13 +13,13 @@ public sealed partial class Plugin {
   Same();if(Mini("清空勾选"))selection.Clear();
   Wrap(selection.Count==0?"尚未选择模组":string.Join("  /  ",selection.Take(8).Select(x=>list.GetValueOrDefault(x,x)))+(selection.Count>8?" 等":""));Div();
  }
- void Inspect(string id,bool swap=false){chooseTarget=swap;Run("detail",null,new[]{id});}
+ void Inspect(string id,bool swap=false){chooseTarget=swap;photoAfterDetail="";Run("detail",null,new[]{id});}
  string Author(string id)=>Str(cards.GetValueOrDefault(id),"a","");
  void FlipFav(string k){
   if(!cfg.Favorites.Remove(k))cfg.Favorites.Add(k);Save();
  }
  void ToggleOne(string k,bool enabled){
-  var col=current;EnsureCollection(col);Toggle(k,enabled);Notice((enabled?"已启用  ":"已停用  ")+list[k]+"  ·  "+currentName);
+  var col=current;EnsureCollection(col);Toggle(k,enabled);AutoRedraw();Notice((enabled?"已启用  ":"已停用  ")+list[k]+"  ·  "+currentName);
  }
  void SplitOptions(){
   var groups=Arr(detail,"groups");if(groups.Count==0)return;
@@ -76,7 +76,7 @@ public sealed partial class Plugin {
    try{
     if(Mini("切换")){
      Guid id=current;
-     Ask("将 "+name+" 应用到 "+currentName+"？",()=>{EnsureCollection(id);Notice(Apply(items,true));});
+     Ask("将 "+name+" 应用到 "+currentName+"？",()=>{EnsureCollection(id);Notice(Apply(items,true));AutoRedraw();});
     }
     if(!desktop){Same();if(Mini("移除"))Ask("删除搭配记录 "+name+"？",()=>{cfg.Looks.Remove(name);Save();});}
     Same();Wrap((desktop?"桌面   ":"游戏   ")+name+"   ·   "+items.Count+" 件");

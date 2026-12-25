@@ -52,8 +52,8 @@ public sealed partial class Plugin : IDalamudPlugin {
   if(added>0)Notice(report,false);
   else if(search=="Star_"&&opened)message=report;
  }
- public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService)
-  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {dropManager=drop;readback=captureService;LoadType();}
+ public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IClientState clientState,IObjectTable objects,IDataManager gameData)
+  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {dropManager=drop;readback=captureService;LoadType();LoadFitting(clientState,objects,gameData);}
  private Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,string configRoot) {
   dir=configRoot;
   this.pi=pi;fw=framework;this.log=log;Directory.CreateDirectory(dir);
@@ -64,6 +64,7 @@ public sealed partial class Plugin : IDalamudPlugin {
   try{Pump();}catch(Exception ex){message=ex.Message;}
   if(Environment.TickCount64<next)return;
   next=Environment.TickCount64+2200;
+  glamourer=Fitting.Connected(pi);
   try{
    var root=pi.GetIpcSubscriber<string>("Penumbra.GetModDirectory").InvokeFunc();
    if(string.IsNullOrEmpty(root)||!Directory.Exists(root)){Connected(false);return;}

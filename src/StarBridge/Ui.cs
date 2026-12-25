@@ -16,7 +16,7 @@ public sealed partial class Plugin{
   new[]{("翻译",""),("批量汉化","Languages"),("翻译记忆","BookOpen"),("个人词库","BookMarked"),("服务",""),("翻译接口","Plug"),("用量与预估","ChartNoAxesColumn")},
   new[]{("更换目标",""),("更换装备","Shirt"),("更换舞蹈","Music"),("更换发型","Scissors"),("文件处理",""),("升级旧包","PackageOpen"),("导出与拆分","Files"),("合并模组","Combine")},
   new[]{("检测",""),("模组体检","ScanLine"),("资源重叠","Layers"),("恢复",""),("备份还原","RotateCcw"),("撤销安装","Undo2")},
-  new[]{("偏好设置",""),("提醒设置","Bell"),("目录与监听","FolderOpen"),("翻译方式","Languages"),("外观主题","Palette"),("帮助",""),("新手教程","BookOpen"),("免责声明","ShieldCheck"),("关于星匣","Info")}
+  new[]{("偏好设置",""),("提醒设置","Bell"),("目录与监听","FolderOpen"),("翻译方式","Languages"),("试穿与重绘","Shirt"),("外观主题","Palette"),("帮助",""),("新手教程","BookOpen"),("免责声明","ShieldCheck"),("关于星匣","Info")}
  };
  static readonly string[] modes={"保守","智能","专用目录"};
  string lastPage="我的衣柜",lastContent="";
@@ -155,11 +155,12 @@ public sealed partial class Plugin{
  void Draw(){
   if(disposed)return;
   try{dialogs?.Draw();}catch(Exception e){message=e.Message;dialogs=null;}
-  if(!opened&&activeReceipt==null)return;
+  if(!opened&&activeReceipt==null&&!Fitted)return;
   Style();
   try{
    if(opened&&shot!=null){CameraWindow();return;}
    if(opened){if(folded)Compact();else MainWindow();}
+   if(Fitted)FittingWindow();
    if(activeReceipt!=null)DrawReceipt();
   }catch(Exception ex){message=ex.Message;log.Error(ex,"星匣界面");}
   finally{Unstyle();}
@@ -167,7 +168,7 @@ public sealed partial class Plugin{
  void MainWindow(){
   var available=ImGui.GetMainViewport().WorkSize;
   ImGui.SetNextWindowSize(Pt(Math.Min(available.X*.94f,1232*u),Math.Min(available.Y*.91f,822*u)),ImGuiCond.FirstUseEver);
-  ImGui.SetNextWindowSizeConstraints(Pt(Math.Min(available.X*.94f,866*u),Math.Min(available.Y*.9f,595*u)),Pt(5300,4600));
+  ImGui.SetNextWindowSizeConstraints(Pt(Math.Min(available.X*.94f,866*u),Math.Min(available.Y*.9f,665*u)),Pt(5300,4600));
   bool visible=ImGui.Begin("星匣 · 卫月 1.0 正式版###XaesStar31",ref opened,ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
   try{
    if(!visible)return;
@@ -260,7 +261,7 @@ public sealed partial class Plugin{
  }
  void LeftMenu(Vector2 p,float width,float height){
   var g=Group();var pages=Nav[g];
-  float rh=Math.Min(53*u,(height-120*u)/pages.Length);
+  float rh=Math.Min(53*u,(height-232*u)/pages.Length);
   float y=14*u;
   foreach(var (title,icon) in pages){
    if(icon==""){
@@ -282,13 +283,18 @@ public sealed partial class Plugin{
    if(sel&&width>=195*u)DL.AddCircleFilled(a+Pt(sz.X-18*u,sz.Y/2),4*u,C(teal),4);
    y+=rh;
   }
-  var l=p+Pt(22*u,height-100*u);
+  var l=p+Pt(22*u,height-212*u);
   Line(l,l+Pt(width-44*u,0),edge);
-  DL.AddCircleFilled(l+Pt(5*u,23*u),4*u,C(connected?good:muted),16);
-  Label(l+Pt(18*u,15*u),connected?"Penumbra 已连接":"等待 Penumbra",ink,F*.88f,false,width-44*u);
-  Label(l+Pt(0,40*u),"合集  "+(currentName==""?"未选择":currentName),muted,F*.86f,false,width-40*u);
-  if(Hit("sync",l+Pt(0,60*u),Pt(width-46*u,35*u),out _))Open("","sync");
-  Icon("RefreshCw",l+Pt(0,65*u),22*u,gold);Label(l+Pt(28*u,68*u),"同步新模组",gold,F*.87f);
+  RedrawPanel(l+Pt(0,11*u),width-44*u);
+  l+=Pt(0,94*u);
+  Line(l,l+Pt(width-44*u,0),edge);
+  DL.AddCircleFilled(l+Pt(5*u,18*u),4*u,C(connected?good:muted),16);
+  Label(l+Pt(18*u,10*u),connected?"Penumbra 已连接":"等待 Penumbra",ink,F*.88f,false,width-44*u);
+  DL.AddCircleFilled(l+Pt(5*u,40*u),4*u,C(glamourer?good:muted),16);
+  Label(l+Pt(18*u,32*u),glamourer?"Glamourer 已连接":"未连接 Glamourer",ink,F*.88f,false,width-62*u);
+  Label(l+Pt(0,55*u),"合集  "+(currentName==""?"未选择":currentName),muted,F*.86f,false,width-40*u);
+  if(Hit("sync",l+Pt(0,77*u),Pt(width-46*u,30*u),out _))Open("","sync");
+  Icon("RefreshCw",l+Pt(0,80*u),22*u,gold);Label(l+Pt(28*u,83*u),"同步新模组",gold,F*.87f);
  }
  void Content(){
   if(section is "我的衣柜" or "我的收藏" or "关注作者"){Wardrobe();return;}
@@ -299,6 +305,7 @@ public sealed partial class Plugin{
    case "翻译方式":ModePage();break;
    case "免责声明":Disclaimer();break;
    case "目录与监听":Paths();break;
+   case "试穿与重绘":FittingSettings();break;
    case "提醒设置":AlertSettings();break;
    case "外观主题":Themes();break;
    case "关于星匣":About();break;

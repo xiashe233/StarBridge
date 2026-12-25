@@ -145,7 +145,7 @@ public sealed partial class Plugin {
    EnsureCollection(id);
    if(root!=path||!list.TryGetValue(k,out var actual)||actual!=title||State(k).enabled!=wasEnabled)
     throw new Exception("模组或启用状态已变化，请重新核对");
-   Toggle(k,!wasEnabled);
+   Toggle(k,!wasEnabled);AutoRedraw();
    if(State(k).enabled==wasEnabled)throw new Exception("未确认状态已更新，请在 Penumbra 核对");
    Notice("已在「"+currentName+"」中"+action+"「"+title+"」。资源路径仍会列出，便于随时切换。");
   });
