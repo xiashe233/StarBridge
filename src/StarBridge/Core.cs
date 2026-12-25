@@ -29,6 +29,8 @@ public sealed partial class Plugin {
   public HashSet<string> Favorites=new();
   public Dictionary<string,string> Tags=new();
   public Dictionary<string,List<Item>> Looks=new();
+  // The last outfit applied in each collection, so a restart still knows what to turn off.
+  public Dictionary<Guid,HashSet<string>> Worn=new();
  }
  static readonly JsonSerializerOptions json=new(){IncludeFields=true};
  Prefs cfg=new();
@@ -63,7 +65,7 @@ public sealed partial class Plugin {
    cfg.Translate=0;cfg.FilterOrigin=false;
   }
   if(cfg.Theme!=1)cfg.Theme=0;
-  cfg.Receipts??=new();
+  cfg.Receipts??=new();cfg.Looks??=new();cfg.Worn??=new();
   if(cfg.Translate<0||cfg.Translate>2)cfg.Translate=0;
   watch=cfg.WatchDownloads&&!string.IsNullOrWhiteSpace(cfg.Drop);
   if(!cfg.Ready)section="新手教程";
@@ -181,6 +183,7 @@ public sealed partial class Plugin {
  }
  void Result(JsonObject r,Job j){
   var op=j.Op;
+  RenameLooks(r["renames"] as JsonObject);
   if(j.Root!=path&&op is not ("word" or "detect" or "check" or "test" or "balance")&&!(j.Root==""&&op is "probe" or "inspect" or "discard")){Notice("模组根目录已切换，请检查上一目录的任务结果");return;}
   var msg=Str(r,"msg");
   if(r.ContainsKey("error")){

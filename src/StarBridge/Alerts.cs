@@ -78,7 +78,7 @@ public sealed partial class Plugin {
  void PendingCard(JsonObject r){
   string f=Str(r,"file"),stage=Str(r,"stage");
   var warning=Yes(r,"warning");
-  var msg=stage=="unknown"?"未识别到可用模组":stage=="probe"?"发现压缩包，等待确认":warning?"可能与已有模组重叠":"请选择要安装的版本";
+  var msg=stage=="unknown"?"未识别到可用模组":stage=="probe"?"发现压缩包，等待确认":warning?"可能与已有模组重复或重叠":"请选择要安装的版本";
   if(stage=="probe"&&Str(r,"kind")=="encrypted")msg="这个包需要解压密码";
   Alert(new Receipt{File=f,Title=msg,Name=Path.GetFileName(f),Kind="ask",Pic=Str(r,"pic"),
     Detail=Str(r,"msg"),Context=stage=="probe"?"尚未解压   ·   请确认文件来源":"可在下载中心查看，也可以跳过"});
@@ -100,7 +100,7 @@ public sealed partial class Plugin {
   bool registered=list.TryGetValue(folder,out var known);
   var mode=Str(v,"mode");
   var r=new Receipt{Folder=folder,Name=registered?known:name,Kind=registered?"done":"missing",Pic=Str(v,"pic")};
-  r.Title=!registered?"文件已写入，等待登记":copy?"已生成并登记副本":count==0?"安装成功":count<total?"已安装，部分汉化":"安装并汉化成功";
+  r.Title=!registered?"文件已写入，等待登记":copy?"已生成并登记副本":Yes(v,"untranslated")?"已安装，汉化未完成":count==0?"安装成功":count<total?"已安装，部分汉化":"安装并汉化成功";
   r.Detail=copy?"请检查新副本的替换目标":count>0?(mode=="api"?"API ":"本地")+"汉化 "+count+(count<total?" / "+total:"")+" 项":Str(v,"reason","已保留原文");
   if(registered){
    recentlySeen.Add(folder);

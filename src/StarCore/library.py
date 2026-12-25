@@ -137,6 +137,15 @@ def apply(mod,updates):
  except Exception:
   atom(index,json.dumps(prev,ensure_ascii=False).encode());raise
  return True
+def renames(before,after):
+ # Penumbra stores choices by name, so saved outfits must follow renamed labels.
+ out=[]
+ for k,old in before.items():
+  if len(k)!=3 or k[0]!='Groups' or k[2]!='Name':continue
+  opts={s:after[j] for j,s in before.items() if len(j)==5 and j[:2]==k[:2] and j[2]=='Options' and j[4]=='Name' and after.get(j,s)!=s}
+  new=after.get(k,old)
+  if new!=old or opts:out.append(dict(old=old,new=new,options=opts))
+ return out
 def restore(mod):
  p=mod.p;check(p);state=latest(p)
  if not state:return False

@@ -190,6 +190,10 @@ def install(q,root,op):
   if response.get('review'):
    retain()
    response['cache']=keep
+  elif response.get('retryPick'):
+   # Keep the unpacked files so that only the failed picks need another try.
+   try:retain();response['cache']=keep
+   except (OSError,ValueError):response['retryPick']=[]
   return response
  except bundle31.Locked as e:
   return dict(review=True,file=str(p),tag=tag,stage='probe',kind='encrypted',names=[],entries=[],msg=str(e))
@@ -205,9 +209,9 @@ def install_selected(q,root,p,files,tag,info,flags):
  picks=q.get('pick') or [0]
  require(len(set(picks))==len(picks) and all(type(i)==int and 0<=i<len(files) for i in picks),'包的选择已失效')
  opt=build_options(q,flags)
- out=[];warn=[];errors=[];targets=[];results=[]
+ out=[];warn=[];errors=[];retry=[];targets=[];results=[];notes=[]
  pic=info.get('pic')
- def preflight(m,stage):
+ def preflight(m,stage,same):
   report('检查与衣柜中已有资源的重叠')
   hit=art.resources(m)
   clashes=[]
@@ -216,7 +220,8 @@ def install_selected(q,root,p,files,tag,info,flags):
     if hit & art.resources(other):clashes.append(str(other['Name'])[:65])
     if len(clashes)>=5:break
   sources=list(labels(m).values())
-  if clashes:raise Review('可能覆盖相同资源  '+'、'.join(clashes))
+  notes=(['已有同名同作者或同标识的模组  '+same] if same and not q.get('allowOverlap') else [])+(['可能覆盖相同资源  '+'、'.join(clashes)] if clashes else [])
+  if notes:raise Review('；'.join(notes))
   targets.extend(sources[:4])
   if not art.cover(stage,m) and pic and not (stage/'preview.jpg').exists() and Path(pic).parent==DATA/'封面' and not lib.linked(Path(pic)) and Path(pic).is_file():shutil.copyfile(pic,stage/'preview.jpg')
  opt['preflight']=preflight
@@ -232,7 +237,12 @@ def install_selected(q,root,p,files,tag,info,flags):
    folder=hub.build(root,f,'install',opt,stop,report)
    out.append(folder)
    stats.update(folder=folder,status='installed')
-   if not any(flags):stats['reason']='未开启汉化'
+   trouble=stats.pop('trouble','')
+   if trouble:
+    for secret in [q.get('password',''),q.get('secret','')]:
+     if secret:trouble=trouble.replace(secret,'***')
+    stats.update(untranslated=True,reason='汉化未完成，已保留原文。'+trouble[:160]);notes.append(name+'  '+stats['reason'])
+   elif not any(flags):stats['reason']='未开启汉化'
    elif not stats['candidates']:stats['reason']='所选范围没有可汉化的英文'
    elif not stats['translated']:stats['reason']='没有可写入的有效译文，已保留原文'
    elif stats['translated']<stats['candidates']:stats['reason']='部分原文已保留'
@@ -246,9 +256,10 @@ def install_selected(q,root,p,files,tag,info,flags):
    for secret in [q.get('password',''),q.get('secret','')]:
     if secret:why=why.replace(secret,'***')
    errors.append(name+'  '+why)
+   if not isinstance(ex,hub.Duplicate):retry.append(i)
    stats.update(status='duplicate' if isinstance(ex,hub.Duplicate) else 'error',reason=why,translated=0)
  msg=('已写入 '+str(len(out))+' 个模组' if out else '')+('  ·  '+' / '.join(targets[:3]) if targets else '')
- if errors:msg+='  '+'；'.join(errors[:4])
+ if errors or notes:msg+='  '+'；'.join((errors+notes)[:4])
  if not warn and out and not errors and len(out)==len(files) and q.get('archive') and p.parent==local(q['drop']) and filetag(p)==tag:
   try:
    dst=p.parent/'星匣已安装'
@@ -259,9 +270,9 @@ def install_selected(q,root,p,files,tag,info,flags):
    p.rename(target);msg+='  ·  原包已归档'
   except Exception:msg+='  ·  原包留在下载目录'
  if warn:
-  msg+='  '+warn[0][1]
+  msg+='  '+'；'.join(x[1] for x in warn[:3])
   return dict(review=True,warning=True,pick=[x[0] for x in warn],results=results,added=out,msg=msg,**info)
- return dict(msg=msg,added=out,results=results,failed=not out)
+ return dict(msg=msg,added=out,results=results,failed=not out,retryPick=retry)
 def dispatch(q):
  op=q['op']
  if op=='detect':
@@ -392,7 +403,7 @@ def dispatch(q):
   if op=='preview':return dict(rows=rows,msg=f'共 {len(rows)} 条译文。取消勾选可以跳过')
   q['rows']=rows
  if op in ('commit','restore','autoText'):
-  changed=[];errors=[];corrections={}
+  changed=[];errors=[];corrections={};renamed={}
   for k,(x,_) in ms.items():
    try:
     if op=='restore':ok=lib.restore(x)
@@ -402,11 +413,14 @@ def dispatch(q):
      require(all(r['hash']==x.hash and x.fields[tuple(r['key'])]==r['src'] for r in items),'模组已变化，请重新预览')
      ok=lib.apply(x,{tuple(r['key']):r['dst'] for r in items})
      if ok:corrections.update({r['src']:r['dst'] for r in items if r['dst']!=r['old']})
-    if ok:changed.append(k)
+    if ok:
+     changed.append(k)
+     moved=lib.renames(x.fields,lib.load(x.p).fields)
+     if moved:renamed[k]=moved
    except Exception as e:errors.append(str(e)[:95])
   if corrections:
    t=engine.init();lib.atom(t,encode({**read(t.read_bytes()),**corrections}))
-  return dict(reload=changed,msg=f'文字已更新 {len(changed)} 个模组  '+'  '.join(errors[:3]),failed=bool(errors))
+  return dict(reload=changed,renames=renamed,msg=f'文字已更新 {len(changed)} 个模组  '+'  '.join(errors[:3]),failed=bool(errors))
  raise ValueError('未识别的操作')
 if __name__=='__main__':
  sys.stdin.reconfigure(encoding='utf-8-sig');sys.stdout.reconfigure(encoding='utf-8')

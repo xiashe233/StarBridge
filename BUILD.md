@@ -46,3 +46,10 @@ try {
 } finally { $env:LOCALAPPDATA = $prev }
 ```
 
+## 测试
+
+StarCore 的自动测试不需要游戏、Penumbra 或联网，只需安装 Pillow。数据写在临时目录，不会碰到本机的星匣数据。
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+```

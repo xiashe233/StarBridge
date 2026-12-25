@@ -153,7 +153,7 @@ def fetch(url,folder,stop,report):
   if u.scheme!='https' or not u.hostname or u.username or u.password or u.port not in (None,443) or any(not ipaddress.ip_address(i[4][0]).is_global for i in socket.getaddrinfo(u.hostname,443)):raise ValueError('请使用公开 HTTPS 文件直链')
  validate(url)
  with urllib.request.build_opener(Redirect()).open(url,timeout=35) as r:
-  name=hub.short(r.headers.get_filename() or urllib.parse.unquote(urllib.parse.urlsplit(r.url).path.rsplit('/',1)[-1]))
+  name=hub.shortfile(r.headers.get_filename() or urllib.parse.unquote(urllib.parse.urlsplit(r.url).path.rsplit('/',1)[-1]))
   if not name.lower().endswith(('.pmp','.ttmp2','.zip')):raise ValueError('未识别为模组文件直链。登录或购买页面请用浏览器。')
   dest=folder/name
   if dest.exists():raise ValueError('文件已存在')

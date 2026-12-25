@@ -100,11 +100,30 @@ def network_error(ex):
  if isinstance(err,ConnectionRefusedError):return '连接被拒绝，请检查服务是否启动，以及接口和代理端口。'
  if isinstance(err,(ConnectionError,http.client.IncompleteRead)) or code in (10053,10054):return '连接中途断开，请检查网络或代理后重试。'
  return '无法连接接口（'+type(err).__name__+(f' {code}' if isinstance(code,int) else '')+'）。请检查网络或代理。'
+class ApiError(RuntimeError):
+ def __init__(self,ex):
+  super().__init__(network_error(ex))
+  err=getattr(ex,'reason',ex);self.wait=0
+  if isinstance(ex,urllib.error.HTTPError):
+   self.transient=ex.code in (429,500,502,503,504)
+   after=(ex.headers.get('Retry-After') or '') if ex.headers else ''
+   if after.isdecimal():self.wait=int(after)
+  else:self.transient=isinstance(err,(ConnectionError,http.client.IncompleteRead)) and not isinstance(err,ConnectionRefusedError)
+class BadReply(RuntimeError):pass
+RETRIES=(2,6)
+def patient(call,stop):
+ # Brief overloads are common. Timeouts are not repeated, they already took long.
+ for delay in (*RETRIES,None):
+  guard(stop)
+  try:return call()
+  except ApiError as ex:
+   if delay is None or not ex.transient or ex.wait>30:raise
+   stop.wait(max(delay,ex.wait))
 def request_json(req,timeout):
  try:
   with urllib.request.build_opener(NoRedirect()).open(req,timeout=timeout) as response:
    return json.loads(response.read(2_000_000))
- except (OSError,http.client.HTTPException) as ex:raise RuntimeError(network_error(ex)) from None
+ except (OSError,http.client.HTTPException) as ex:raise ApiError(ex) from None
  except (UnicodeError,ValueError):raise RuntimeError('服务响应不是有效的 JSON，请核对 API 地址和代理。') from None
 def check_models(cfg):
  validate_api(cfg)
@@ -141,8 +160,17 @@ def cloud(cfg,ls):
    if not isinstance(b,str) or not b.strip() or len(b)>len(a)*4+40 or re.search(r'[\x00-\x1f]|https?://',b):raise ValueError()
   if key and len(key)>=8 and any(key in x for x in out):raise ValueError()
   return [clean(x) for x in out]
- except Exception:raise RuntimeError('接口没有按要求返回等长译文数组。本轮未写入模组。') from None
-
+ except Exception:raise BadReply('接口没有按要求返回等长译文数组。') from None
+def cloud_batch(cfg,ls,stop,budget):
+ # One awkward line should not sink the batch. Halve it until that line is alone,
+ # then keep the original. The budget stops a service that never answers properly.
+ try:return patient(lambda:cloud(cfg,ls),stop)
+ except BadReply:
+  budget[0]-=1
+  if budget[0]<=0:raise
+  if len(ls)==1:return list(ls)
+  i=len(ls)//2
+  return cloud_batch(cfg,ls[:i],stop,budget)+cloud_batch(cfg,ls[i:],stop,budget)
 def splitlong(s):
  while len(s)>300:
   i=max(s.rfind(a,0,295) for a in ['. ','! ','? ','; '])
@@ -222,13 +250,13 @@ class Engine:
     lookup.update(memory)
    queue=list(dict.fromkeys(x for p in plans.values() for use,x in p if use and x not in lookup))
    if dictionary_only and cfg is None:queue=[]
-   total=len(queue);progress(0,total)
+   total=len(queue);progress(0,total);budget=[8]
    for i in range(0,total,12):
     guard(stop);batch=queue[i:i+12]
     if cfg is None:
      if self.local is None:self.local=Local()
      vals=self.local.run(batch)
-    else:vals=cloud(cfg,batch)
+    else:vals=cloud_batch(cfg,batch,stop,budget)
     guard(stop)
     for src,dst in zip(batch,vals):
      if not dst or not CJK.search(dst) or (len(dst)>len(src)*3+12) or re.search(r'(.{2,})\1\1\1',dst):dst=src

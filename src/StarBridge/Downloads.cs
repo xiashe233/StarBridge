@@ -220,7 +220,7 @@ public sealed partial class Plugin {
  void DownloadResult(JsonObject r,Job j){
   if(j.Op is not ("probe" or "inspect" or "install"))return;
   if(!Yes(r,"review")){
-   if(j.Op=="install")FinishPackage(j.File);
+   if(j.Op=="install"&&!KeepFailed(r,j))FinishPackage(j.File);
    return;
   }
   if(string.IsNullOrWhiteSpace(Str(r,"file")))r["file"]=j.File;
@@ -237,6 +237,16 @@ public sealed partial class Plugin {
   if(idx<0){idx=pendingPackages.Count;pendingPackages.Add(pack);}else pendingPackages[idx]=pack;
   if(take)ShowPackage(idx);
   if(!j.Auto&&take&&cfg.Chosen32&&section is not ("下载中心" or "翻译接口" or "翻译方式"))Navigate("下载中心");
+ }
+ // Leave the card in place with only the failed picks selected.
+ bool KeepFailed(JsonObject r,Job j){
+  var failed=Arr(r,"retryPick");int i=WaitIndex(j.File);
+  if(i<0||failed.Count==0||!File.Exists(j.File))return false;
+  var item=pendingPackages[i];
+  item.Data["retry"]=Str(r,"msg");item.Data["cache"]=Str(r,"cache");
+  item.Pick.Clear();item.Pick.UnionWith(failed.Select(x=>x.GetValue<int>()));
+  if(ReferenceEquals(review,item.Data)){picks.Clear();picks.UnionWith(item.Pick);}
+  return true;
  }
  void ShowPendingFile(string filename){
   int i=WaitIndex(filename);
@@ -363,7 +373,7 @@ public sealed partial class Plugin {
   }
   var names=Arr(r,"names");var zh=Arr(r,"zh");
   bool warning=Yes(r,"warning");
-  if(warning)Gold("所选模组有资源重叠，建议同一部位只选一个版本。");
+  if(warning)Gold("已有同名模组或资源重叠。可以另装一份，原模组会保留；不需要就跳过。");
   if(names.Count>1)Wrap("勾选要安装的模组。同款的不同体型通常只选一项，配件可以另选。");
   var options=warning?Arr(r,"pick").Select(v=>v.GetValue<int>()).ToArray():Enumerable.Range(0,names.Count).ToArray();
   if(options.Length>5)Pager("bundlePage",ref packagePage,options.Length,5);
@@ -409,7 +419,7 @@ public sealed partial class Plugin {
   if(api||warning||picks.Count>1||autoEnable||cfg.Archive){
    Ask("确认安装已选的 "+picks.Count+" 个模组？"
     +(api?" 将把选中的模组文本发往 "+endpoint+"，服务商可能收费。":"")
-    +(warning?" 有相同资源路径，启用后可能互相覆盖。":"")
+    +(warning?" 会另装一份，不覆盖已有模组。同时启用时可能互相影响，建议只启用其中一个。":"")
     +(autoEnable?" 将启用到 "+currentName+"。":"")
     +(cfg.Archive?" 完整安装后会归档下载目录中的原包。":""),Send);
   }else Send();

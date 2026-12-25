@@ -20,6 +20,10 @@ def safe(s):
  return s
 def short(s):
  return re.sub(r'[\\/:*?<>|"\x00-\x1f]','_',s).strip(' .')[:55].rstrip('. ') or 'Mod'
+def shortfile(s):
+ # Keep the extension when a long file name has to be cut.
+ stem,dot,ext=s.rpartition('.')
+ return short(stem)+dot+short(ext) if stem and re.fullmatch('[A-Za-z0-9]{1,8}',ext) else short(s)
 def winname(s,codec='cp437'):
  # On old ZIPs Windows archivers may store Chinese names in the local
  # code page without the Unicode flag. Leave ordinary names untouched.
@@ -212,14 +216,22 @@ def build(root,source,job,opts,stop,report):
   dest=root/folder
   if dest.exists() or next(root.glob('Star_'+key[:12]+'_*'),None):raise Duplicate('同一包或转换副本已存在，未重复安装')
   old=installed(root,m,job!='move')
-  if old:raise Duplicate('已有同名同作者或同标识模组，未覆盖 '+old)
+  if old and not opts.get('preflight'):raise Duplicate('已有同名同作者或同标识模组，未覆盖 '+old)
   engine.guard(stop)
-  if opts.get('preflight'):opts['preflight'](m,stage)
+  if opts.get('preflight'):
+   # The caller asks the user about an existing mod with the same name.
+   opts['preflight'](m,stage,old)
+   if old:
+    m['Identifier']=ident();atom(stage/'meta.json',encode(m))
   if job not in ('move','hair') and any(opts['flags']):
    model=engine.Engine();md=library.load(stage/'meta.json');flags=opts['flags']
    selected=md.select(flags)
    stats['candidates']=len(selected)
-   vals=model.translate(selected.values(),opts.get('cfg'),stop,lambda a,b:report(f'安装前汉化   {a} / {b}')) if selected else {}
+   try:vals=model.translate(selected.values(),opts.get('cfg'),stop,lambda a,b:report(f'安装前汉化   {a} / {b}')) if selected else {}
+   except engine.Cancelled:raise
+   except Exception as ex:
+    # A failing translator must not cost the user the mod itself.
+    vals={};stats['trouble']=str(ex) or type(ex).__name__
    upd=library.changes(md,flags,vals)
    if upd:
     raw=md.p.read_bytes();new=library.render(raw,upd);atom(md.p,new)

@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Dalamud.Game.Command;
 using Dalamud.Bindings.ImGui;
 using System;
@@ -150,10 +151,41 @@ public sealed partial class Plugin : IDalamudPlugin {
  record Batch(string root,string op,List<Item> items);
  record Preset(string Name,List<Item> Items);
  List<Preset> outfits=new();
- Dictionary<Guid,HashSet<string>> previous=new();
+ // Penumbra addresses groups and options by name. Follow the labels that StarCore changed.
+ internal static Dictionary<string,List<string>> Renamed(Dictionary<string,List<string>> settings,JsonArray groups){
+  var result=new Dictionary<string,List<string>>();
+  foreach(var kv in settings){
+   var g=groups.FirstOrDefault(x=>string.Equals(Str(x,"old"),kv.Key,StringComparison.OrdinalIgnoreCase));
+   result[g==null?kv.Key:Str(g,"new",kv.Key)]=kv.Value.Select(o=>Str(g?["options"],o,o)).ToList();
+  }
+  return result;
+ }
+ void RenameLooks(JsonObject renames){
+  if(renames==null||renames.Count==0)return;
+  foreach(var items in cfg.Looks.Values)for(int i=0;i<items.Count;i++)
+   if(renames[items[i].folder] is JsonArray groups)items[i]=items[i] with{settings=Renamed(items[i].settings,groups)};
+  Save();
+ }
+ internal static string MissingOption(Dictionary<string,List<string>> wanted,IReadOnlyDictionary<string,(string[],int)> available){
+  foreach(var kv in wanted){
+   var names=available?.Where(x=>x.Key.Equals(kv.Key,StringComparison.OrdinalIgnoreCase)).Select(x=>x.Value.Item1).FirstOrDefault();
+   if(names==null)return kv.Key;
+   foreach(var o in kv.Value)if(!names.Contains(o))return kv.Key+" / "+o;
+  }
+  return null;
+ }
  string Apply(List<Item> items,bool outfit){
   if(items.Count>250||items.Any(i=>!list.ContainsKey(i.folder)))throw new Exception("模组列表有变化，请刷新。");
+  if(current==Guid.Empty)throw new Exception("请先在 Penumbra 选择当前编辑合集");
+  // Check every option before the first change, so a stale outfit is never half applied.
+  foreach(var it in items.Where(i=>i.settings.Count>0)){
+   var gone=MissingOption(it.settings,pi.GetIpcSubscriber<string,string,IReadOnlyDictionary<string,(string[],int)>>("Penumbra.GetAvailableModSettings.V5").InvokeFunc(it.folder,""));
+   if(gone!=null)throw new Exception("「"+list[it.folder]+"」的选项已改名或移除："+gone+"。未做任何更改，请重新保存这套搭配。");
+  }
   var active=items.Select(i=>i.folder).ToHashSet();
+  cfg.Worn.TryGetValue(current,out var last);
+  // Remember both sets until the switch is complete, in case it stops midway.
+  if(outfit){cfg.Worn[current]=last==null?active:last.Union(active).ToHashSet();Save();}
   foreach(var it in items){
    Toggle(it.folder,true);
    foreach(var opt in it.settings){
@@ -162,8 +194,8 @@ public sealed partial class Plugin : IDalamudPlugin {
    }
   }
   if(outfit){
-   if(previous.TryGetValue(current,out var last))foreach(var f in last.Except(active))if(list.ContainsKey(f))Toggle(f,false);
-   previous[current]=active;
+   if(last!=null)foreach(var f in last.Except(active))if(list.ContainsKey(f))Toggle(f,false);
+   cfg.Worn[current]=active;Save();
   }
   return "已应用至 "+currentName;
  }
