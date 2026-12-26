@@ -12,11 +12,11 @@ public sealed partial class Plugin{
  static readonly string[] tabs={"模组管理","汉化中心","模组工坊","检测修复","系统设置"};
  static readonly string[] tabIcons={"Boxes","Languages","Hammer","ShieldCheck","Settings"};
  static readonly (string title,string icon)[][] Nav={
-  new[]{("模组",""),("我的衣柜","Shirt"),("下载中心","Download"),("安装记录","History"),("收藏与搭配",""),("我的收藏","Star"),("关注作者","Users"),("搭配方案","Layers")},
+  new[]{("模组",""),("我的衣柜","Shirt"),("当前穿搭","Eye"),("下载中心","Download"),("安装记录","History"),("收藏与搭配",""),("我的收藏","Star"),("关注作者","Users"),("搭配方案","Layers"),("我的标签","BookMarked"),("最近试穿","Clock3")},
   new[]{("翻译",""),("批量汉化","Languages"),("翻译记忆","BookOpen"),("个人词库","BookMarked"),("服务",""),("翻译接口","Plug"),("用量与预估","ChartNoAxesColumn")},
   new[]{("更换目标",""),("更换装备","Shirt"),("更换舞蹈","Music"),("更换发型","Scissors"),("文件处理",""),("升级旧包","PackageOpen"),("导出与拆分","Files"),("合并模组","Combine")},
-  new[]{("检测",""),("模组体检","ScanLine"),("资源重叠","Layers"),("恢复",""),("备份还原","RotateCcw"),("撤销安装","Undo2")},
-  new[]{("偏好设置",""),("提醒设置","Bell"),("目录与监听","FolderOpen"),("翻译方式","Languages"),("外观主题","Palette"),("帮助",""),("新手教程","BookOpen"),("免责声明","ShieldCheck"),("关于星匣","Info")}
+  new[]{("检测",""),("模组体检","ScanLine"),("资源重叠","Layers"),("恢复",""),("修复记录","History"),("备份管理","FileArchive"),("备份还原","RotateCcw"),("撤销安装","Undo2")},
+  new[]{("偏好设置",""),("提醒设置","Bell"),("目录与监听","FolderOpen"),("翻译方式","Languages"),("外观主题","Palette"),("试穿与重绘","RefreshCw"),("帮助",""),("新手教程","BookOpen"),("免责声明","ShieldCheck"),("关于星匣","Info")}
  };
  static readonly string[] modes={"保守","智能","专用目录"};
  string lastPage="我的衣柜",lastContent="";
@@ -83,6 +83,14 @@ public sealed partial class Plugin{
  }
  string atlas;
  void Icon(string name,Vector2 pos,float sideLen,Vector4 color){
+  if(name=="Gem"){
+   var logo=Tex(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(exe)),"icon.png"));
+   if(logo!=null){
+    if(Glass)Rect(pos,new Vector2(sideLen),Col(0x244364),sideLen*.32f);
+    DL.AddImage(logo.Handle,pos,pos+new Vector2(sideLen),Vector2.Zero,Vector2.One,0xffffffff);
+    return;
+   }
+  }
   int idx=Array.IndexOf(artKeys,name);if(idx<0)return;
   atlas??=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(exe))??"","Icons.png");
   var tex=Tex(atlas);
@@ -155,11 +163,12 @@ public sealed partial class Plugin{
  void Draw(){
   if(disposed)return;
   try{dialogs?.Draw();}catch(Exception e){message=e.Message;dialogs=null;}
-  if(!opened&&activeReceipt==null)return;
+  if(!opened&&activeReceipt==null&&fitting==null)return;
   Style();
   try{
    if(opened&&shot!=null){CameraWindow();return;}
    if(opened){if(folded)Compact();else MainWindow();}
+   if(fitting!=null)FittingWindow();
    if(activeReceipt!=null)DrawReceipt();
   }catch(Exception ex){message=ex.Message;log.Error(ex,"星匣界面");}
   finally{Unstyle();}
@@ -168,7 +177,7 @@ public sealed partial class Plugin{
   var available=ImGui.GetMainViewport().WorkSize;
   ImGui.SetNextWindowSize(Pt(Math.Min(available.X*.94f,1232*u),Math.Min(available.Y*.91f,822*u)),ImGuiCond.FirstUseEver);
   ImGui.SetNextWindowSizeConstraints(Pt(Math.Min(available.X*.94f,866*u),Math.Min(available.Y*.9f,595*u)),Pt(5300,4600));
-  bool visible=ImGui.Begin("星匣 · 卫月 1.0 正式版###XaesStar31",ref opened,ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
+  bool visible=ImGui.Begin("星匣 · 卫月 1.1 试用版###XaesStar31",ref opened,ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
   try{
    if(!visible)return;
    DropWindow();
@@ -237,7 +246,7 @@ public sealed partial class Plugin{
   if(over)ImGui.SetTooltip("按住拖动窗口");
   Icon("Gem",p+Pt(21*u,h/2-22*u),44*u,gold);
   Label(p+Pt(72*u,12*u),"星 匣",gold,F*1.2f,false,0,true);
-  Label(p+Pt(72*u,42*u),"1.0 正式版",muted,F,false,nav-76*u);
+  Label(p+Pt(72*u,42*u),"1.1 试用版",muted,F,false,nav-76*u);
   for(int i=0;i<tabs.Length;i++){
    var start=p+Pt(nav+tw*i,1);var sz=Pt(tw-2,h-2);
    if(Hit("main"+i,start,sz,out var hover))Navigate(Nav[i][1].title);
@@ -258,17 +267,32 @@ public sealed partial class Plugin{
   if(unread>0)DL.AddCircleFilled(p+Pt(width-64*u,h/2-11*u),4.5f*u,C(Col(0xfdba5a)),15);
   At(p+Pt(width-48*u,h/2-18*u));if(IconButton("close","X","关闭星匣面板",36*u))opened=false;
  }
+ readonly HashSet<string> foldedGroups=new();
  void LeftMenu(Vector2 p,float width,float height){
   var g=Group();var pages=Nav[g];
-  float rh=Math.Min(53*u,(height-120*u)/pages.Length);
+  float menuHeight=Math.Max(80*u,height-192*u);
+  At(p);
+  ImGui.BeginChild("sideScroll",Pt(width-1,menuHeight),false,ImGuiWindowFlags.NoBackground);
+  var origin=p;
+  p=P();width=W();
+  try{
+  float rh=Math.Clamp((menuHeight-12*u)/pages.Length,36*u,52*u);
   float y=14*u;
+  bool hideGroup=false;
   foreach(var (title,icon) in pages){
    if(icon==""){
+    string key=g+"/"+title;
+    if(Hit("fold"+key,p+Pt(12*u,y),Pt(width-24*u,rh*.8f),out _)){
+     if(!foldedGroups.Remove(key))foldedGroups.Add(key);
+    }
+    hideGroup=foldedGroups.Contains(key);
+    Icon(hideGroup?"ChevronRight":"ChevronLeft",p+Pt(width-35*u,y+rh*.20f),18*u,muted);
     float textLen=Measure(title,.86f);
     Label(p+Pt(26*u,y+rh*.25f),title,muted,F*.86f);
-    Line(p+Pt(40*u+textLen,y+rh*.40f),p+Pt(width-24*u,y+rh*.40f),edge);
+    Line(p+Pt(40*u+textLen,y+rh*.40f),p+Pt(width-42*u,y+rh*.40f),edge);
     y+=rh*.84f;continue;
    }
+   if(hideGroup)continue;
    var a=p+Pt(13*u,y);var sz=Pt(width-26*u,rh-4*u);
    bool sel=section==title||section=="模组详情"&&title=="我的衣柜";
    if(Hit("nav"+title,a,sz,out var over))Navigate(title);
@@ -282,6 +306,12 @@ public sealed partial class Plugin{
    if(sel&&width>=195*u)DL.AddCircleFilled(a+Pt(sz.X-18*u,sz.Y/2),4*u,C(teal),4);
    y+=rh;
   }
+  }finally{ImGui.EndChild();}
+  p=origin;
+  At(p+Pt(12*u,height-189*u));
+  if(WideButton("selfRedraw","个人重绘","RefreshCw",width-24*u,true,45))Redraw(false);
+  At(p+Pt(30*u,height-137*u));
+  if(WideButton("allRedraw","全体重绘","Users",width-60*u,false,31))Redraw(true);
   var l=p+Pt(22*u,height-100*u);
   Line(l,l+Pt(width-44*u,0),edge);
   DL.AddCircleFilled(l+Pt(5*u,23*u),4*u,C(connected?good:muted),16);
@@ -309,7 +339,13 @@ public sealed partial class Plugin{
    case "个人词库":case "翻译记忆":Words();break;
    case "用量与预估":Wrap(wordText);Div();Selected();if(Primary("估算所选模组用量"))Run("cost");Wrap(message);break;
    case "更换装备":case "更换舞蹈":case "更换发型":Workshop();break;
-   case "升级旧包":Hint("选择可信的原始 PMP 或 TTMP2，调用本机 TexTools 另存 DT 副本，检查后自行安装。");PickFile();if(Primary("另存升级副本"))Run("upgrade",new JsonObject{{"file",file}});break;
+   case "我的标签":TagManager();break;
+   case "当前穿搭":OutfitPage(false);break;
+   case "最近试穿":OutfitPage(true);break;
+   case "试穿与重绘":FitSettings();break;
+   case "修复记录":RepairLog();break;
+   case "备份管理":BackupPanel();break;
+   case "升级旧包":ConverterPanel();PickFile();if(Primary("另存升级副本"))Run("upgrade",new JsonObject{{"file",file}});break;
    case "导出与拆分":case "合并模组":Packing();break;
    case "模组体检":case "资源重叠":Health();break;
    case "备份还原":Selected();Wrap("仅恢复此插件备份的文字。文件已被修改时会跳过。");if(Primary("恢复勾选项的原文"))Ask("确认恢复所选模组的文字备份？",()=>Run("restore"));break;
@@ -333,7 +369,7 @@ public sealed partial class Plugin{
   Hint("玻璃主题使用半透明和渐变表现层次，不采样游戏画面。");
  }
  void About(){
-  Gold("星匣 1.0 正式版   /   夏舍 Xaes");
+  Gold("星匣 1.1 试用版   /   夏舍 Xaes");
   Wrap("GitHub   xiashe233/StarBridge");
   Div();Hint("内置 Penumbra 桥接与 StarCore 本地处理程序。数据、封面、词库与备份保存在这里。");Wrap(data);
   if(B("打开本地数据"))OpenDir(data);

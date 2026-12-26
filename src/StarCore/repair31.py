@@ -59,6 +59,11 @@ def process(md,m,pack,q,report):
   if q['op']=='repairPreview':
    return dict(paths=paths,tag=tag,msg=f'已核对原包，可补回 {len(plan)} 个缺失资源。保留现有文件、译文和选项。')
   check(q.get('tag')==tag,'文件或资源清单已变更，请重新预览')
+  backup=library.DATA/'修复记录'/uuid.uuid4().hex
+  raw=md.p.read_bytes()
+  check(library.digest(raw)==md.hash,'配置已变化，请重新体检')
+  library.atom(backup/'meta.json.bak',raw)
+  library.atom(backup/'plan.json',hub.encode(dict(time=hub.stamp(),folder=key,paths=paths,source=digest)))
   count=0
   try:
    for name,src in plan:

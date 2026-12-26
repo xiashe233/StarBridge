@@ -459,7 +459,7 @@ public sealed partial class Plugin {
   Div();Gold("软件目录");
   Wrap("Penumbra    "+(path==""?"等待连接":path));
   DirRow("游戏 game",cfg.Game,s=>cfg.Game=s);
-  DirRow("TexTools",cfg.TT,s=>cfg.TT=s);
+  DirRow("本机 TexTools（可选，或到工坊下载转换组件）",cfg.TT,s=>cfg.TT=s);
   if(B("补全空白目录"))Run("detect");
   Same();if(B("检查并保存##allPaths"))Run("check");
   Div();

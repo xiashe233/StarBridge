@@ -116,7 +116,7 @@ def clone(source,stage,key,target):
  m=read((source/'meta.json').read_bytes())
  if key not in choices(m) or target not in [v for _,v in targets(key)]:raise ValueError('模组或可选目标已变化')
  verify(m,source)
- if any(not k.endswith('.tex') for x in maps(m) for k in x.get('FileSwaps') or {}) or any(g.get('Type')=='Imc' for g in m.get('Groups',[])):raise ValueError('暂不转换含非贴图 FileSwaps 或专用 IMC 分组的模组')
+ check_compatibility(m,key)
  for p in source.rglob('*'):
   if linked(p):raise ValueError('跳过含链接的目录')
   if p.is_file() and p.name not in ('meta.json','.star-install','heliosphere.json'):
@@ -131,3 +131,20 @@ def clone(source,stage,key,target):
  verify(m,stage)
  return m
 
+
+def check_compatibility(m,key):
+ slot,old=key.split(':')
+ if slot=='dance':
+  touches=lambda p:'/emote/'+old in p
+ else:
+  touches=lambda p:'/equipment/'+old+'/' in p and '_'+slot in p
+ for obj in maps(m):
+  for src,dst in (obj.get('FileSwaps') or {}).items():
+   if not src.endswith('.tex') and (touches(src.lower()) or touches(dst.lower())):
+    raise ValueError('所选目标还借用了游戏内的模型、动作或材质，无法连同借用关系迁移。请换用独立资源版本。')
+ if slot=='dance':return
+ for group in m.get('Groups') or []:
+  if str(group.get('Type')).lower()!='imc':continue
+  ident=group.get('Identifier') or {}
+  if not isinstance(ident,dict) or not ident.get('PrimaryId') or str(ident.get('PrimaryId'))==str(int(old[1:])):
+   raise ValueError('分组「'+str(group.get('Name',''))+'」单独控制装备材质版本，暂时无法迁移。可先在原装备上试穿。')

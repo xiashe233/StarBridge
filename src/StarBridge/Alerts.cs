@@ -128,7 +128,7 @@ public sealed partial class Plugin {
    Paint(a+Vector2.One,size-new Vector2(2),Glass?Col(0xe9f6ff,.97f):Col(0x1d2836,.99f),13*u);
    Border(a+new Vector2(3*u),size-new Vector2(6*u),gold,12*u);
    Grad(a+new Vector2(9*u),Pt(size.X-18*u,135*u),new Vector4(tint.X,tint.Y,tint.Z,.11f),Vector4.Zero);
-   Icon(ok?"CircleCheck":ask?"FileArchive":"CircleAlert",a+Pt(23*u,23*u),24*u,tint);
+   Icon(ok?"Gem":ask?"FileArchive":"CircleAlert",a+Pt(23*u,23*u),24*u,tint);
    Label(a+Pt(57*u,25*u),r.Title,tint,F*1.1f,false,258*u,true);
    Label(a+Pt(362*u,35*u),r.Kind=="demo"?"演示":waiting.Count>0?"还有 "+waiting.Count+" 条":ask?"待确认":"刚刚",muted,F*.82f,true,73*u);
    At(a+Pt(394*u,19*u));bool close=IconButton("dismiss","X","关闭此提醒",30*u);

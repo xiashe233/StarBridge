@@ -1,6 +1,6 @@
-# 星匣 StarBridge 1.0.0.0 源码与构建
+# 星匣 StarBridge 1.1.0.2 试用版源码与构建
 
-维护者为夏舍 · Xaes。这里提供 1.0 的公开源码快照。普通用户请按仓库首页安装插件。
+维护者为夏舍 · Xaes。这里提供 1.1 试用版源码快照。普通用户请按仓库首页安装插件。
 
 | 目录 | 用途 |
 | --- | --- |
@@ -12,15 +12,15 @@
 
 ## 与发布版本的差异
 
-公开副本将关于页的个人联系方式改为公开仓库名称，将本机游戏默认路径改为可通过 FFXIV_GAME 环境变量覆盖的通用示例路径。构建脚本为公开目录结构重新整理。用户可在设置中手动选择 game 目录。版本号未变，本快照不保证生成与已发二进制逐字节相同的结果。
+公开副本将关于页的个人联系方式改为公开仓库名称，将本机游戏默认路径改为可通过 FFXIV_GAME 环境变量覆盖的通用示例路径。构建脚本为公开目录结构重新整理。用户可在设置中手动选择 game 目录。仓库根目录有 icon.png 时自动复制，没有星徽时显示内置图标。
 
 ## 构建条件
 
 - Windows x64，PowerShell 7.6（含 Roslyn 与 ref 目录）、.NET Framework 4.8 及其 64 位 C# 编译器和 netstandard.dll。
 - Dalamud API 15 的本地引用程序集目录，含 Dalamud.dll、Dalamud.Bindings.ImGui.dll 及相应依赖。运行时需要 Penumbra。
-- 本机 TexTools 安装目录，含 lib/xivModdingFramework.dll。本次测试程序集版本 3.1.0.0。运行转换时还要有完整 TexTools 相关资源和 FF14 游戏目录。
+- 本机 TexTools 安装目录，含 lib/xivModdingFramework.dll。本次测试程序集版本 3.1.0.0。运行时可从模组工坊下载官方便携包，或使用本机 TexTools 目录，转换还需要游戏数据。
 - 64 位 CPython 3.12。requirements.txt 记录本机已用版本，未在全新电脑验证各版本的在线可用性。
-- 下载 [原始 1.0 发布附件 StarBridge.zip](https://github.com/xiashe233/StarBridge/releases/download/v1.0.0.0/StarBridge.zip)，放在源码目录外。构建脚本校验其 SHA-256，只取图标、目录数据、标志文件、许可和使用说明。不会复用包内的 DLL、EXE 或模型。缺少这份附件时不能完成整包构建。
+- 下载 [原始 1.0 发布附件 StarBridge.zip](https://github.com/xiashe233/StarBridge/releases/download/v1.0.0.0/StarBridge.zip)，放在源码目录外。构建脚本校验其 SHA-256，只取图标、目录数据、标志文件、许可。不会复用包内的 DLL、EXE 或模型。缺少这份附件时不能完成整包构建。
 
 ## 步骤
 

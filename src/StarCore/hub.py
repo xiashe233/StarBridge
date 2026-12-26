@@ -96,7 +96,7 @@ def unpack(src,dest):
   return m
 def convert(source,folder,upgrade,tt=TT,game=GAME):
  import _winapi
- if not (tt/'lib/xivModdingFramework.dll').exists() or not (game/'sqpack/ffxiv').is_dir():raise ValueError('请在工具设置里选择 TexTools 和游戏 game 目录')
+ if not (game/'sqpack/ffxiv').is_dir():raise ValueError('请在目录与监听中指定游戏 game 目录')
  with zipfile.ZipFile(source) as z:
   files=entries(z)
   if source.suffix.lower()=='.pmp':
@@ -113,9 +113,13 @@ def convert(source,folder,upgrade,tt=TT,game=GAME):
      raw=z.read(i).decode('utf-8-sig')
      for mm in re.finditer(r'"FullPath"\s*:\s*("(?:[^"\\]|\\.)*")',raw,re.I):safe(json.loads(mm[1]))
  run=folder/'converter';run.mkdir()
- for n in ['lib','converters','Resources','x64','runtimes','zh','en']:
-  if (tt/n).is_dir():shutil.copytree(tt/n,run/n)
- shutil.copyfile(tt/'ConsoleTools.exe.config',run/'StarConvert.exe.config')
+ import converter11
+ if converter11.cache().is_file() or not (tt/'lib/xivModdingFramework.dll').exists():
+  converter11.prepare(run)
+ else:
+  for n in ['lib','converters','Resources','x64','runtimes','zh','en']:
+   if (tt/n).is_dir():shutil.copytree(tt/n,run/n)
+  shutil.copyfile(tt/'ConsoleTools.exe.config',run/'StarConvert.exe.config')
  shutil.copyfile(RES/'StarConvert.exe',run/'StarConvert.exe')
  fake=run/'game';fake.mkdir()
  if (game/'ffxivgame.ver').exists():shutil.copyfile(game/'ffxivgame.ver',fake/'ffxivgame.ver')
@@ -197,14 +201,17 @@ def build(root,source,job,opts,stop,report):
    pack=openpack(source,tmp)
    with pack.open('rb') as r:key=hashlib.file_digest(r,'sha256').hexdigest()
    if job=='upgrade' or pack.suffix.lower() in ('.ttmp2','.ttmp'):
-    report('正在调用本机 TexTools，转换独立副本…')
+    report('正在调用转换组件，转换独立副本…')
     pack=convert(pack,tmp,job=='upgrade',opts.get('tt',TT),opts.get('game',GAME))
    m=unpack(pack,stage)
    if job=='upgrade':
     target=source.with_name(short(source.stem)+' - DT-'+key[:6]+'.pmp')
     if target.exists():raise ValueError('同名升级副本已存在，未覆盖')
     engine.guard(stop)
-    with target.open('xb') as w,pack.open('rb') as r:shutil.copyfileobj(r,w,1024*1024)
+    with tempfile.TemporaryDirectory(dir=source.parent) as temp:
+     copy=Path(temp)/'upgrade.pmp'
+     shutil.copyfile(pack,copy)
+     copy.rename(target)
     return '已升级并另存 '+str(target)
   stats=opts.get('stats',{})
   stats['name']=m['Name']

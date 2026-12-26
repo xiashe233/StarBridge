@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.2")]
 namespace StarBridge;
 public sealed partial class Plugin : IDalamudPlugin {
  readonly IDalamudPluginInterface pi;
@@ -51,16 +51,16 @@ public sealed partial class Plugin : IDalamudPlugin {
   if(added>0)Notice(report,false);
   else if(search=="Star_"&&opened)message=report;
  }
- public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService)
-  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {dropManager=drop;readback=captureService;LoadType();}
+ public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IPlayerState playerState)
+  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {player=playerState;dropManager=drop;readback=captureService;LoadType();}
  private Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,string configRoot) {
   dir=configRoot;
   this.pi=pi;fw=framework;this.log=log;Directory.CreateDirectory(dir);
   this.textures=textures;this.toast=toast;Start();this.commands=commands;commands.AddHandler("/star",new CommandInfo(Open){HelpMessage="星匣模组管家 · /star sync 同步 · /star help 教程"});pi.UiBuilder.Draw+=Draw;pi.UiBuilder.OpenMainUi+=Show;pi.UiBuilder.OpenConfigUi+=Settings;fw.Update+=Tick;
  }
- public void Dispose() {Stop();pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Show;pi.UiBuilder.OpenConfigUi-=Settings; commands.RemoveHandler("/star");fw.Update-=Tick;try{File.Delete(Path.Combine(dir,"online"));}catch{}}
+ public void Dispose() {EndFittingOnUnload();Stop();pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Show;pi.UiBuilder.OpenConfigUi-=Settings; commands.RemoveHandler("/star");fw.Update-=Tick;try{File.Delete(Path.Combine(dir,"online"));}catch{}}
  void Tick(IFramework _){
-  try{Pump();}catch(Exception ex){message=ex.Message;}
+  try{FittingTick();Pump();}catch(Exception ex){message=ex.Message;}
   if(Environment.TickCount64<next)return;
   next=Environment.TickCount64+2200;
   try{
@@ -144,7 +144,7 @@ public sealed partial class Plugin : IDalamudPlugin {
  void Toggle(string f,bool b){
   if(current==Guid.Empty)throw new Exception("请先在 Penumbra 选择当前编辑合集");
   int n=pi.GetIpcSubscriber<Guid,string,string,bool,int>("Penumbra.TrySetMod.V5").InvokeFunc(current,f,"",b);
-  if(n!=0&&n!=1)throw new Exception("启用状态写入失败 "+n);checkedStates.Remove(f);
+  if(n!=0&&n!=1)throw new Exception("启用状态写入失败 "+n);checkedStates.Remove(f);InvalidateOrder();if(cfg.AutoRedraw)Redraw(false,true);
  }
  record Item(string folder,Dictionary<string,List<string>> settings);
  record Batch(string root,string op,List<Item> items);

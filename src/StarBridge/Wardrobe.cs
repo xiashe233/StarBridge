@@ -17,7 +17,7 @@ public sealed partial class Plugin {
   return b;
  }
  string sort="最近安装",trSearch="";
- static readonly string[] categories={"全部","服装","饰品","发型","动作","武器","妆容","体型","特效","其他","待译","已备份","已选"};
+ static readonly string[] categories={"全部","服装","饰品","发型","动作","武器","妆容","体型","特效","外观","坐骑与宠物","界面","其他","待译","已备份","已选"};
  static readonly string[] sorts={"最近安装","名称排序","作者排序"};
  bool MenuChoice(string key,ref string value,string[] values,float width){
   ImGui.SetNextItemWidth(width);
@@ -61,7 +61,7 @@ public sealed partial class Plugin {
   if(string.IsNullOrWhiteSpace(txt))return true;
   var c=cards.GetValueOrDefault(k);
   bool Has(string s)=>s!=null&&s.Contains(txt,StringComparison.OrdinalIgnoreCase);
-  return Has(k)||Has(list.GetValueOrDefault(k))||Has(Author(k))||Has(Tag(k))||Has(Str(c,"body"))||Has(Str(c,"cat"));
+  return Has(Part(k))||Has(Gender(k))||Has(Str(c,"sizes"))||Has(k)||Has(list.GetValueOrDefault(k))||Has(Author(k))||Has(Tag(k))||Has(Str(c,"body"))||Has(Str(c,"cat"));
  }
  // Reuse completed searches while ImGui redraws the same page every frame.
  List<string> lastOrder;
@@ -76,7 +76,7 @@ public sealed partial class Plugin {
    if(section=="我的收藏"&&!cfg.Favorites.Contains(k)||section=="关注作者"&&!cfg.Authors.Contains(Author(k)))return false;
    var c=cards.GetValueOrDefault(k);
    bool ok=filter switch{"待译"=>Remaining(k)>0,"已选"=>selection.Contains(k),"已备份"=>Yes(c,"bk"),"全部"=>true,_=>filter==Str(c,"cat")};
-   return ok&&SearchMatch(k,query);
+   return ok&&SearchMatch(k,query)&&MatchesFilters(k,c);
   });
   lastQuery=criteria;
   return lastOrder=(criteria.Item4 switch{"名称排序"=>items.OrderBy(k=>list[k]),"作者排序"=>items.OrderBy(Author),_=>items.OrderByDescending(InstalledAt)}).ToList();
@@ -95,6 +95,7 @@ public sealed partial class Plugin {
   Same();if(MenuChoice("sort",ref sort,sorts,130*u))page=0;
   Same();if(IconButton("grid","LayoutGrid","封面视图",38*u,cfg.Grid)){cfg.Grid=true;page=0;Save();}
   Same();if(IconButton("list","List","列表视图",38*u,!cfg.Grid)){cfg.Grid=false;page=0;Save();}
+  Filters();QuickTags();
   var keys=DisplayOrder(false);
   bool grid=cfg.Grid;
   int cols=grid?w>=772*u?3:2:1;
@@ -102,6 +103,7 @@ public sealed partial class Plugin {
   page=Math.Clamp(page,0,Math.Max(0,(keys.Count-1)/limit));
   var shown=keys.Skip(page*limit).Take(limit).ToArray();
   if(batch){
+   BatchLabels();
    if(B("本页全选"))selection.UnionWith(shown);
    Same();if(B("清空"))selection.Clear();
    Same();if(Primary("汉化所选 ("+selection.Count+")")){trSearch="";Navigate("批量汉化");}
@@ -117,6 +119,10 @@ public sealed partial class Plugin {
   var a=P();float gap=grid?17*u:7*u;
   var cw=(w-(cols-1)*gap)/cols;
   float ch=grid?Math.Clamp(cw*.50f+86*u,195*u,236*u):76*u;
+  if(grid&&!expanded&&!batch){
+   float room=ImGui.GetContentRegionAvail().Y-gap-(keys.Count>limit?59:38)*u;
+   ch=Math.Min(ch,Math.Max(176*u,room/2));
+  }
   for(int i=0;i<shown.Length;i++){
    var key=shown[i];var p=a+Pt(i%cols*(cw+gap),i/cols*(ch+gap));
    if(Card(key,p,Pt(cw,ch),grid))return;
@@ -127,6 +133,7 @@ public sealed partial class Plugin {
  bool Card(string k,Vector2 p,Vector2 s,bool grid){
   var c=cards.GetValueOrDefault(k);
   bool clicked=Hit("card/"+k,p,s,out var hover);
+  if(ImGui.IsItemClicked(ImGuiMouseButton.Right)){rightKey=k;ImGui.OpenPopup("cardTools");}
   bool fav=cfg.Favorites.Contains(k),mark=selection.Contains(k);
   bool? on=EnabledNow(k);
   var mouse=ImGui.GetMousePos()-p;
@@ -145,18 +152,26 @@ public sealed partial class Plugin {
   }else DrawCheck(p+Pt(14*u,grid?14*u:s.Y/2-11*u),mark);
   var at=grid?Pt(15*u,info+15*u):Pt((batch?163:123)*u,13*u);
   string category=Str(c,"cat");
-  string meta=string.Join("  ·  ",new[]{Author(k),category,grid?"":Str(c,"body"),grid?"":Tag(k)}.Where(x=>!string.IsNullOrWhiteSpace(x)));
+  string meta=string.Join("  ·  ",new[]{Author(k),Part(k)==""?category:Part(k),grid?"":Str(c,"body"),grid?"":Tag(k)}.Where(x=>!string.IsNullOrWhiteSpace(x)));
   Label(p+at,name,ink,F*1.06f,false,s.X-at.X-(grid?12:180)*u,true);
   Label(p+at+Pt(0,29*u),meta,muted,F*.87f,false,s.X-at.X-(grid?124:185)*u);
   var toggle=grid?s-Pt(50*u,38*u):Pt(s.X-51*u,s.Y/2-10*u);
   Label(p+toggle-Pt(55*u,-2*u),on==null?"未读取":on.Value?"已启用":"未启用",on==true?good:muted,F*.84f);
   if(on.HasValue)ToggleDraw(p+toggle,on.Value);else Icon("CircleAlert",p+toggle+Pt(9*u,0),20*u,muted);
   if(hover||mark&&batch)Border(p,s,mark&&batch?teal:gold,r,2*u);
+  var quick=Pt(34*u,29*u);
+  bool showQuick=grid&&!batch&&fitting==null&&Arr(c,"models").Count>0;
+  bool inQuick=showQuick&&Vector2.Distance(mouse,quick)<22*u;
+  if(showQuick){
+   DL.AddCircleFilled(p+quick,16*u,C(Col(0x161b25,.85f)),24);
+   Icon("Shirt",p+quick-new Vector2(11*u),22*u,inQuick?gold:Vector4.One);
+  }
   bool inStar=!batch&&Vector2.Distance(mouse,star)<=22*u;
   bool inToggle=!batch&&mouse.X>=toggle.X-58*u&&Math.Abs(mouse.Y-toggle.Y-10*u)<17*u;
-  if(hover)ImGui.SetTooltip(inStar?fav?"取消收藏":"收藏":inToggle?on.HasValue?"切换当前合集的启用状态":"请检查 Penumbra 合集":name+"   ·   "+(batch?"点击勾选":"查看详情"));
+  if(hover)ImGui.SetTooltip(inQuick?"快速试穿 · 每个部位取首个候选":inStar?fav?"取消收藏":"收藏":inToggle?on.HasValue?"切换当前合集的启用状态":"请检查 Penumbra 合集":name+"   ·   "+(batch?"点击勾选":"查看详情"));
   if(!clicked)return false;
   if(batch)Mark(k);
+  else if(inQuick){RequestFit(k);return true;}
   else if(inStar)FlipFav(k);
   else if(inToggle&&on.HasValue)ToggleOne(k,!on.Value);
   else{Inspect(k);return true;}
@@ -209,11 +224,12 @@ public sealed partial class Plugin {
    if(on.HasValue){Same();if(B(on.Value?"停用":"启用"))ToggleOne(k,!on.Value);}
    if(Primary("汉化此模组")){selection.Clear();selection.Add(k);trSearch="";Navigate("批量汉化");}
    if(detail["sources"] is JsonObject src&&src.Count>0){Same();if(B(ToolPage())){selection.Clear();selection.Add(k);Navigate(ToolPage());}}
-   Edit("tags",ref tags,W()-120*u,140);Same();if(B("保存标签")){cfg.Tags[k]=tags;Save();message="标签已保存";}
+   Hint(Part(k)+"   "+Gender(k)+"   "+Tag(k));
   }finally{ImGui.EndGroup();}
   At(Pt(origin.X,Math.Max(P().Y,origin.Y+size.Y+13*u)));
   if(WideButton("capture","拍摄封面","Image",145*u,true))BeginPhoto(k);
   Same();Hint("截取试穿画面并裁剪。仅更换星匣个人封面，保留作者原图。");
+  FitPanel(k);CorrectProfile(k);
   Div();Gold("替换目标    ·    "+Str(detail,"total")+" 项资源");
   if(detail["sources"] is JsonObject sources&&sources.Count>0)Wrap(string.Join("  /  ",sources.Select(v=>v.Value?.ToString())));
   else Hint("未识别到可迁移的装备、舞蹈或发型。");

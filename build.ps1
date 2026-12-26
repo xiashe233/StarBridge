@@ -14,7 +14,7 @@ $archive=[IO.Compression.ZipFile]::OpenRead($zip)
 try{
  foreach($item in $archive.Entries){
   $key=$item.FullName
-  if($key -in 'Icons.png','Lucide-LICENSE.txt','使用说明.md'){$dest="$out/$key"}
+  if($key -in 'Icons.png','Lucide-LICENSE.txt'){$dest="$out/$key"}
   elseif($key -match '^StarCore/_internal/(catalog.json|anim.json|hair.json|expanded.flag|notices/[\w.-]+)$'){$dest="$resources/$($Matches[1])"}
   else{continue}
   New-Item -ItemType Directory -Path (Split-Path $dest) -Force|Out-Null
@@ -37,6 +37,8 @@ $f.Dispose()
 
 
 Copy-Item "$PSScriptRoot/src/StarBridge/StarBridge.json" $out
+Copy-Item "$PSScriptRoot/使用说明.md" $out
+if(Test-Path -LiteralPath "$PSScriptRoot/icon.png"){Copy-Item "$PSScriptRoot/icon.png" $out}
 $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 & $csc /nologo /utf8output "/reference:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\netstandard.dll" /target:exe /platform:x64 /optimize+ "/out:$resources\StarConvert.exe" "/reference:$tt\lib\xivModdingFramework.dll" "$PSScriptRoot\src\StarConvert\StarConvert.cs"
 if($LASTEXITCODE){throw 'StarConvert compilation failed'}

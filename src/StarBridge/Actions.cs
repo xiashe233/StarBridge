@@ -41,12 +41,13 @@ public sealed partial class Plugin {
   bool Matches(string s)=>section=="更换发型"?s.StartsWith("h")&&!s.Contains(':'):section=="更换舞蹈"?s.StartsWith("dance:"):!s.StartsWith("dance:")&&s.Contains(':');
   if(!sources.Any(k=>Matches(k.Key))){Wrap("此模组没有该类目标。请选择相应的工坊栏目。");return;}
   foreach(var kv in sources.Where(k=>Matches(k.Key))){
-   if(Mini("选择来源##"+kv.Key)){source=kv.Key;targets=new();Run("targets",new JsonObject{{"src",source}},new[]{k});}
+   if(Mini("选择来源##"+kv.Key)){source=kv.Key;targets=new();targetQuery="";targetPage=0;Run("targets",new JsonObject{{"src",source}},new[]{k});}
    Same();Wrap(kv.Value.ToString());
   }
   if(source==""||!Matches(source))return;
   Gold("目标搜索  ·  "+Str(sources,source));if(Edit("target",ref targetQuery,0,100))targetPage=0;
   var results=targets.Select(x=>x.ToString()).Where(x=>x.Contains(targetQuery,StringComparison.OrdinalIgnoreCase)).ToList();
+  if(results.Count==0){Hint("没有匹配的目标，可试试装备编号或名称中的一个词。");return;}
   Pager("move",ref targetPage,results.Count,9);int idx=0;
   foreach(string t in results.Skip(targetPage*9).Take(9)){
    if(Mini("生成副本##t"+idx++))Ask("将副本换到 "+t+"，保留原包。完成后请关闭原版再启用副本。",()=>Run("move",new JsonObject{{"src",source},{"target",t}},new[]{k}));

@@ -1,6 +1,7 @@
 """One request on stdin per invocation. Only protocol JSON goes to stdout."""
 from pathlib import Path
 import os,sys,json,zipfile,threading,shutil,uuid,re,tempfile,time,hashlib,urllib.request,io
+import converter11,wardrobe11,recovery11
 import hub,engine,library as lib,artisan as art,swap,firstuse,bundle31,repair31
 from hub import read,encode,safe
 DATA=Path(os.environ['LOCALAPPDATA'])/'XaesStarBridge'/'StarCoffer3'
@@ -227,10 +228,12 @@ def install_selected(q,root,p,files,tag,info,flags):
   results.append(stats)
   try:
    require(filetag(p)==tag,'下载内容已变化')
-   if f.suffix.lower()=='.ttmp2':require(q.get('tt') and q.get('game'),'先设置 TexTools 与游戏目录')
+   if f.suffix.lower()=='.ttmp2':require(q.get('game'),'请先设置游戏目录')
    report('安装 '+name[:60])
    folder=hub.build(root,f,'install',opt,stop,report)
    out.append(folder)
+   try:recovery11.remember(root/folder,f,q.get('keepPack',False))
+   except Exception:errors.append('安装成功，但未能记录或归档原包 '+name)
    stats.update(folder=folder,status='installed')
    if not any(flags):stats['reason']='未开启汉化'
    elif not stats['candidates']:stats['reason']='所选范围没有可汉化的英文'
@@ -264,6 +267,20 @@ def install_selected(q,root,p,files,tag,info,flags):
  return dict(msg=msg,added=out,results=results,failed=not out)
 def dispatch(q):
  op=q['op']
+ if op=='component':
+  return converter11.setup(local(q['file']) if q.get('file') else None,report)
+ if op=='backupList':
+  rows=[]
+  for name in ['模组备份','撤销备份','原包归档','升级副本']:
+   directory_path=DATA/name
+   if lib.linked(directory_path):continue
+   for f in directory_path.glob('*.pmp'):
+    if f.is_file() and not lib.linked(f):
+     stats=f.stat()
+     rows.append(dict(file=str(f),size=stats.st_size,time=int(stats.st_mtime),group=name))
+  return dict(backups=sorted(rows,key=lambda row:-row['time']),msg=f'找到 {len(rows)} 份备份及副本')
+ if op=='outfit':
+  return dict(models=[wardrobe11.item_keys.get(i,'') for i in q['items']])
  if op=='detect':
   d=firstuse.discover(DATA)
   return {k:x['value'] if x['ok'] else '' for k,x in d.items()}
@@ -317,12 +334,15 @@ def dispatch(q):
   cards=[]
   for k,(md,m) in mods(root):
    try:
-    cat,b,r=art.info(m)
-    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',cat=cat,body=' '.join(b+r),pic=displaypic(md.p.parent,m),bk=md.saved,left=len(md.select([False,True,True])),date=int(md.p.stat().st_ctime)))
+    profile=wardrobe11.classify(m)
+    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',**profile,pic=displaypic(md.p.parent,m),bk=md.saved,left=len(md.select([False,True,True])),date=int(md.p.stat().st_ctime)))
    except Exception:continue
   return dict(cards=cards,msg=f'读取了 {len(cards)} 个可编辑模组')
+ if op=='batchRepair':
+  return recovery11.batch(root,q['plans'],mod,report)
  if op=='health':
-  allmods=dict(mods(root))
+  readable,broken=lib.scan(root)
+  allmods={md.p.parent.name:(md,read(md.p.read_bytes())) for md in readable}
   h=art.health(allmods,report,stop)
   lines=[]
   for k,title in [('missing','缺失'),('legacy','旧模型'),('conflicts','路径重叠'),('dupes','重复文件')]:
@@ -331,11 +351,36 @@ def dispatch(q):
   for k,rel in h['missing']:grouped.setdefault(k,[]).append(rel)
   missing=[dict(folder=k,name=allmods[k][0].name,paths=sorted(rels)) for k,rels in grouped.items()]
   clashes=[dict(path=path,folders=folders) for path,folders in h['conflicts']]
-  return dict(lines=lines,missing=missing,conflicts=clashes,msg=f"路径重叠 {h['total']}   缺失 {len(h['missing'])}   旧模型 {len(h['legacy'])}   重复文件 {h['num']}")
+  if q.get('autoFind',True):recovery11.candidates(allmods,missing,q,report)
+  legacy={}
+  for k,rel in h['legacy']:legacy.setdefault(k,[]).append(rel)
+  old=[dict(folder=k,name=allmods[k][0].name,paths=paths) for k,paths in legacy.items()]
+  return dict(lines=lines,missing=missing,legacy=old,broken=broken,scanned=len(allmods),conflicts=clashes,msg=f"路径重叠 {h['total']}   缺失 {len(h['missing'])}   疑似旧资源 {len(h['legacy'])}   重复文件 {h['num']}")
  ids=q.get('ids',[])
  require(0<len(ids)<=250,'请先勾选 1 到 250 个模组')
  ms={k:mod(root,k) for k in ids}
  md,m=next(iter(ms.values()))
+ if op=='upgradeMany':
+  opts=build_options(q,[])
+  files=[];details=[]
+  for current,info in ms.values():
+   try:
+    item=converter11.upgrade_installed(current,info,opts['game'],opts['tt'],report)
+    files.append(item['file'])
+    details.append(current.name+' · '+Path(item['file']).name)
+   except Exception as exc:
+    details.append(current.name+' · 跳过 '+str(exc)[:140])
+  return dict(details=details,files=files,msg=f'生成 {len(files)} 个升级副本，跳过 {len(details)-len(files)} 个。请查看修复记录。')
+ if op=='backup':
+  out=DATA/'模组备份'
+  out.mkdir(exist_ok=True)
+  for md,m in ms.values():
+   hub.verify(m,md.p.parent)
+   art.pack([(md,m)],out/(hub.short(md.name)+'-'+uuid.uuid4().hex[:8]+'.pmp'))
+  return dict(msg=f'已在模组备份目录创建 {len(ms)} 个独立 PMP')
+ if op=='upgradeInstalled':
+  opts=build_options(q,[])
+  return converter11.upgrade_installed(md,m,opts['game'],opts['tt'],report)
  if op=='undo':return undo_copy(root,ids[0],q['marker'])
  if op in ('repairPreview','repair'):
   require(len(ids)==1,'每次只能修复一个模组')
@@ -343,7 +388,7 @@ def dispatch(q):
  if op=='detail':
   paths=art.resources(m)
   clashes=[other['Name'] for k,(_,other) in mods(root) if k not in ids and paths & art.resources(other)]
-  return dict(title=m['Name'],desc=str(m.get('Description') or '')[:4000],groups=[g['Name'] for g in m.get('Groups',[])],sources=labels(m),clashes=clashes[:24],total=len(paths),pic=displaypic(md.p.parent,m))
+  return dict(**wardrobe11.classify(m,True),title=m['Name'],desc=str(m.get('Description') or '')[:4000],groups=[g['Name'] for g in m.get('Groups',[])],sources=labels(m),clashes=clashes[:24],total=len(paths),pic=displaypic(md.p.parent,m))
  if op=='cover':
   if 'capture' in q:
    value=q['capture']
@@ -366,7 +411,9 @@ def dispatch(q):
   src=q['src'];require(src in labels(m),'来源已变化，请重选')
   hair=src.startswith('h') and ':' not in src
   opts=[('发型 '+h[1:],h) for h in art.hairtargets(m,src)] if hair else swap.targets(src)
-  if op=='targets':return dict(targets=[x[0] for x in opts])
+  if op=='targets':
+   if not hair:swap.check_compatibility(m,src)
+   return dict(targets=[x[0] for x in opts])
   dest=next((y for x,y in opts if x==q['target']),None)
   require(dest,'目标已变化，请重选')
   out=hub.build(root,md.p.parent,'hair' if hair else 'move',dict(src=src,dst=dest),stop,report)

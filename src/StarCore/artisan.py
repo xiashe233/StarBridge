@@ -85,6 +85,13 @@ def health(mods,report,stop):
     p=base/safe(rel)
     if not p.is_file() or not p.resolve().is_relative_to(base.resolve()):raise ValueError()
     n=p.stat().st_size
+    if not n:raise ValueError()
+    if p.suffix.lower()=='.mtrl':
+     with p.open('rb') as f:
+      header=f.read(65536)
+      # Pre-Dawntrail character materials have a 16-row colour table.
+      if len(header)>=16 and int.from_bytes(header[6:8],'little') in (512,544) and any(shader in header.lower() for shader in (b'character.shpk',b'characterglass.shpk')):
+       rev.append([k,rel])
     if p.suffix.lower()=='.mdl':
      with p.open('rb') as f:
       if f.read(1)==b'\x05':rev.append([k,rel])
