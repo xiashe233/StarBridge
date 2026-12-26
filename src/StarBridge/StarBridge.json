@@ -5,7 +5,7 @@
   "AssemblyVersion": "1.1.0.2",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
-  "Description": "1.1 试用版。输入 /star 打开星匣，/star help 查看图文教程，/star sync 补登记。需要 Penumbra，请完整保留 StarCore 和 Icons.png，只启用一个星匣版本。首次使用可下载独立离线模型、选择 API 或仅安装。请先自行备份重要文件。",
+  "Description": "1.1 正式版。输入 /star 打开星匣，/star help 查看图文教程，/star sync 补登记。需要 Penumbra，请完整保留 StarCore 和 Icons.png，只启用一个星匣版本。首次使用可下载独立离线模型、选择 API 或仅安装。请先自行备份重要文件。",
   "Punchline": "Glamourer 试穿、衣柜筛选、体检修复，在游戏里安装、汉化和管理 Penumbra 模组。",
   "Tags": ["Penumbra","Xaes","汉化","模组"],
   "LoadPriority": 0

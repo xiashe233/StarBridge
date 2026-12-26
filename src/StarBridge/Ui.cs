@@ -177,7 +177,7 @@ public sealed partial class Plugin{
   var available=ImGui.GetMainViewport().WorkSize;
   ImGui.SetNextWindowSize(Pt(Math.Min(available.X*.94f,1232*u),Math.Min(available.Y*.91f,822*u)),ImGuiCond.FirstUseEver);
   ImGui.SetNextWindowSizeConstraints(Pt(Math.Min(available.X*.94f,866*u),Math.Min(available.Y*.9f,595*u)),Pt(5300,4600));
-  bool visible=ImGui.Begin("星匣 · 卫月 1.1 试用版###XaesStar31",ref opened,ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
+  bool visible=ImGui.Begin("星匣 · 卫月 1.1 正式版###XaesStar31",ref opened,ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
   try{
    if(!visible)return;
    DropWindow();
@@ -246,7 +246,7 @@ public sealed partial class Plugin{
   if(over)ImGui.SetTooltip("按住拖动窗口");
   Icon("Gem",p+Pt(21*u,h/2-22*u),44*u,gold);
   Label(p+Pt(72*u,12*u),"星 匣",gold,F*1.2f,false,0,true);
-  Label(p+Pt(72*u,42*u),"1.1 试用版",muted,F,false,nav-76*u);
+  Label(p+Pt(72*u,42*u),"1.1 正式版",muted,F,false,nav-76*u);
   for(int i=0;i<tabs.Length;i++){
    var start=p+Pt(nav+tw*i,1);var sz=Pt(tw-2,h-2);
    if(Hit("main"+i,start,sz,out var hover))Navigate(Nav[i][1].title);
@@ -369,7 +369,7 @@ public sealed partial class Plugin{
   Hint("玻璃主题使用半透明和渐变表现层次，不采样游戏画面。");
  }
  void About(){
-  Gold("星匣 1.1 试用版   /   夏舍 Xaes");
+  Gold("星匣 1.1 正式版   /   夏舍 Xaes");
   Wrap("GitHub   xiashe233/StarBridge");
   Div();Hint("内置 Penumbra 桥接与 StarCore 本地处理程序。数据、封面、词库与备份保存在这里。");Wrap(data);
   if(B("打开本地数据"))OpenDir(data);

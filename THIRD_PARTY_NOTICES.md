@@ -1,6 +1,6 @@
 # 第三方依赖与资源边界
 
-本说明为星匣 1.1 试用版 源码的依赖索引。仓库中的 GPL-3.0-only 声明仅适用于项目有权许可的自有源码。第三方项目、游戏数据、标识和用户模组不因本仓库的许可声明而改变权属。
+本说明为星匣 1.1 正式版源码的依赖索引。仓库中的 GPL-3.0-only 声明仅适用于项目有权许可的自有源码。第三方项目、游戏数据、标识和用户模组不因本仓库的许可声明而改变权属。
 
 - [Dalamud](https://github.com/goatcorp/Dalamud) 提供宿主与界面绑定。[Penumbra](https://github.com/xivdev/Penumbra) 与 [Glamourer](https://github.com/Ottermandias/Glamourer) 提供运行时 IPC。源码包未附带这些项目的 DLL。
 - [xivModdingFramework](https://github.com/TexTools/xivModdingFramework) 采用 GPL-3.0。StarConvert 直接引用该框架，源码在 src/StarConvert，编译命令在 build.ps1。框架来自使用者的 TexTools 安装或按需下载的[官方便携包](https://github.com/TexTools/FFXIV_TexTools_UI/releases/tag/v3.1.0.0)。未包含 TexTools 源码、框架 DLL 或转换器二进制。
