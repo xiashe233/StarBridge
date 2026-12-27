@@ -10,7 +10,7 @@ namespace StarBridge;
 public sealed partial class Plugin {
  IPlayerState player;
  const int TrialKey=-17701241;
- static readonly Dictionary<byte,string> slotNames=new(){{3,"Head"},{4,"Body"},{5,"Hands"},{7,"Legs"},{8,"Feet"},{9,"Ears"},{10,"Neck"},{11,"Wrists"},{12,"RFinger"}};
+ static readonly Dictionary<byte,string> slotNames=new(){{3,"Head"},{4,"Body"},{5,"Hands"},{7,"Legs"},{8,"Feet"},{9,"Ears"},{10,"Neck"},{11,"Wrists"},{12,"RFinger"},{13,"LFinger"}};
  record Piece(byte Slot,ulong Id,byte First,byte Second);
  sealed class Fitting {
   public string Mod;
@@ -20,7 +20,7 @@ public sealed partial class Plugin {
   public Dictionary<byte,(Piece before,Piece after)> Changes=new();
  }
  Fitting fitting;
- static readonly Dictionary<byte,string> partNames=new(){{3,"头部"},{4,"上装"},{5,"手套"},{7,"下装"},{8,"鞋子"},{9,"耳饰"},{10,"项链"},{11,"手镯"},{12,"右戒指"}};
+ static readonly Dictionary<byte,string> partNames=new(){{3,"头部"},{4,"上装"},{5,"手套"},{7,"下装"},{8,"鞋子"},{9,"耳饰"},{10,"项链"},{11,"手镯"},{12,"右戒指"},{13,"左戒指"}};
  bool fromPenumbra;
  int wearPage;
  string wearSearch="";
@@ -55,6 +55,7 @@ public sealed partial class Plugin {
  string glamourStatus="";
  string queuedFit="";
  void RequestFit(string k){
+  if(room!=null){Show();Navigate("试衣间");RoomInspect(k);return;}
   if(Busy||fitting!=null)return;
   queuedFit=k;
   try{Inspect(k);}catch{queuedFit="";throw;}
@@ -86,12 +87,16 @@ public sealed partial class Plugin {
    if(!automatic)message=all?"已请求重绘附近角色":"已请求重绘自己";
   }catch{message="重绘失败，请确认 Penumbra 已启用";}
  }
- Dictionary<byte,Piece> ReadEquipment(){
+ JObject CurrentState(){
   if(player==null||player.ContentId==0)throw new Exception("请先登录角色");
   (int code,JObject state) result;
   try{result=pi.GetIpcSubscriber<int,uint,(int,JObject)>("Glamourer.GetState").InvokeFunc(0,0);}
   catch{throw new Exception("请在卫月安装并启用 Glamourer，再重试");}
   if(result.code!=0||result.state?["Equipment"] is not JObject gear)throw new Exception("Glamourer 无法读取当前人形角色，请退出变身或过场后重试");
+  return result.state;
+ }
+ Dictionary<byte,Piece> ReadEquipment(){
+  var gear=(JObject)CurrentState()["Equipment"];
   var outfit=new Dictionary<byte,Piece>();
   foreach(var (slot,name) in slotNames){
    if(gear[name] is not JObject item||item["ItemId"]==null)continue;
@@ -114,7 +119,7 @@ public sealed partial class Plugin {
  }
  void ActivateForTrial(Fitting trial){
   var id=trial.Collection;var k=trial.Mod;
-  var state=pi.GetIpcSubscriber<Guid,string,string,bool,(int,(bool,int,Dictionary<string,List<string>>,bool)?)>("Penumbra.GetCurrentModSettings.V5").InvokeFunc(id,k,"",true);
+  var state=pi.GetIpcSubscriber<Guid,string,string,bool,(int,(bool,int,Dictionary<string,List<string>>,bool)?)>("Penumbra.GetCurrentModSettings.V5").InvokeFunc(id,k,"",false);
   if(state.Item1>1)throw new Exception("无法读取角色的模组状态");
   if(state.Item2?.Item1==true)return;
   if(!cfg.AllowTemporary)throw new Exception("请先为当前角色启用模组，或允许临时启用");
@@ -136,6 +141,7 @@ public sealed partial class Plugin {
   checkedStates.Remove(trial.Mod);
  }
  void StartFit(string k,Piece[] pieces){
+  if(room!=null){RoomFit(k,pieces);return;}
   if(pieces.Length==0)return;
   if(fitting!=null&&fitting.Mod!=k){
    FinishFit(false);
@@ -162,7 +168,7 @@ public sealed partial class Plugin {
     prior.Add(currentPiece);
     trial.Changes[target.Slot]=(original,next);
    }
-   cfg.RecentFits.Remove(k);cfg.RecentFits.Insert(0,k);
+   MarkUsed(k);cfg.RecentFits.Remove(k);cfg.RecentFits.Insert(0,k);
    if(cfg.RecentFits.Count>50)cfg.RecentFits.RemoveAt(50);
    Save();fitNote="";message="试穿中，可在浮窗恢复";
    if(cfg.TryRedraw)Redraw(false,true);
@@ -196,9 +202,12 @@ public sealed partial class Plugin {
    }
    if(keep&&trial.Temporary){
     if(CharacterCollection()!=trial.Collection)throw new Exception("角色合集已变化，请先恢复原样");
+    // Options changed during the trial are part of what the player wants to keep.
+    var kept=setMine&&setMod==trial.Mod?setGroups.GroupBy(g=>g.Name).ToDictionary(g=>g.Key,g=>g.First().Options.Select(o=>o.Name).Where(setValues[g.Key].Contains).ToList()):null;
     ClearTrialMod(trial);
     int code=pi.GetIpcSubscriber<Guid,string,string,bool,int>("Penumbra.TrySetMod.V5").InvokeFunc(trial.Collection,trial.Mod,"",true);
     if(code>1){throw new Exception("启用失败，请在 Penumbra 核对");}
+    if(kept!=null)Options12(trial.Collection,trial.Mod,kept);
    }
    ClearTrialMod(trial);
    fitting=null;
@@ -207,7 +216,7 @@ public sealed partial class Plugin {
   }catch(Exception e){message=fitNote="操作未完成 · "+e.Message;}
  }
  void FittingTick(){
-  if(opened&&Environment.TickCount64>=nextGlamProbe){
+  if((opened||quickOpen)&&Environment.TickCount64>=nextGlamProbe){
    nextGlamProbe=Environment.TickCount64+5000;
    try{
     var v=pi.GetIpcSubscriber<(int,int)>("Glamourer.ApiVersion.V2").InvokeFunc();
@@ -281,7 +290,7 @@ public sealed partial class Plugin {
    if(fitNote!="")Wrap(fitNote);
    if(B(cfg.Favorites.Contains(k)?"取消收藏":"收藏"))FlipFav(k);
    Same();if(B("重绘"))Redraw(false);
-   if(focus==k&&!Busy){Same();if(B("拍摄封面")){Show();Navigate("模组详情");BeginPhoto(k);}}
+   if(focus==k&&!Busy){Same();if(B("截图做封面")){Show();Navigate("模组详情");BeginPhoto(k);}}
    if(!Busy&&confirm==null){
     if(B("上一件")){AdjacentFit(-1);return;}
     Same();if(B("下一件")){AdjacentFit(1);return;}
@@ -296,6 +305,7 @@ public sealed partial class Plugin {
  }
  void OutfitPage(bool recent){
   if(!recent){
+   if(B("识别启用模组并保存"))BeginMatch();Same();
    if(Primary("读取角色穿搭")){
     var gear=ReadEquipment();
     Run("outfit",new JsonObject{{"items",J(gear.Values.Select(x=>x.Id))}});
@@ -319,10 +329,12 @@ public sealed partial class Plugin {
   if(selection.Count>0&&B("用已选模组创建搭配"))Navigate("搭配方案");
  }
  void FitSettings(){
+  Gold("试穿与重绘");
   Gold(glamourStatus==""?"正在检测 Glamourer":glamourStatus);
   if(Switch("试穿时允许临时启用模组",ref cfg.AllowTemporary))Save();
   if(Switch("试穿和恢复后重绘自己",ref cfg.TryRedraw))Save();
   if(Switch("切换模组后自动重绘自己",ref cfg.AutoRedraw))Save();
+  if(Switch("隐藏游戏界面或进入拍照模式时，星匣仍然显示",ref cfg.StayVisible))Save();
   Hint("临时设置作用于角色所在的 Penumbra 合集。试穿时可随时恢复，也可保留外观。");
  }
 }

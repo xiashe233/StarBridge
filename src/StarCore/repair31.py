@@ -29,20 +29,29 @@ def dest(base,rel,create=False):
  f=base/rel
  check(not library.linked(f) and f.resolve().is_relative_to(base.resolve()),'恢复目标越界或包含链接')
  return f
+def installed_pack(md):
+ # An in-place update keeps the folder name of the first package. The digest
+ # of the package that is really installed is recorded in updated.json.
+ try:
+  value=hub.read((library.ticket(md.p)/'updated.json').read_bytes())['pack']
+  return value if re.fullmatch('[0-9a-f]{64}',value) else ''
+ except Exception:return ''
 def process(md,m,pack,q,report):
  check(pack.suffix.lower()=='.pmp','请选择同一模组同一版本的原始 PMP 文件')
  base=md.p.parent
  key=base.name
  report('校验原始包、模组标识和资源对应关系')
  with tempfile.TemporaryDirectory(prefix='.star-repair-',dir=base.parent) as tmp:
-  stage=Path(tmp)
+  stage=Path(tmp)/'mod';stage.mkdir()
   initial=bundle31.stamp(pack)
-  digest=bundle31.signature(pack)
-  original=hub.unpack(pack,stage)
+  real=bundle31.normal(pack,Path(tmp),'',report)
+  digest=bundle31.signature(real)
+  original=hub.unpack(real,stage)
   check(bundle31.stamp(pack)==initial,'原始包有变化，请重试')
   saved=re.match(r'^Star_([0-9a-f]{12})_',key)
   if saved:
-   check(saved[1]==digest[:12],'与星匣安装时的包不一致，请重新选择当时的原始 PMP')
+   current=installed_pack(md)
+   check(digest==current if current else saved[1]==digest[:12],'与星匣安装时的包不一致，请重新选择当时的原始 PMP')
   else:
    check(uuid.UUID(m['Identifier'])==uuid.UUID(original['Identifier']) and all((m.get(field) or '')==(original.get(field) or '') for field in ['Author','Version']),'作者、标识或版本不匹配，无法确认这是原始 PMP')
   orig=references(original)

@@ -13,13 +13,13 @@ public sealed partial class Plugin {
   Same();if(Mini("清空勾选"))selection.Clear();
   Wrap(selection.Count==0?"尚未选择模组":string.Join("  /  ",selection.Take(8).Select(x=>list.GetValueOrDefault(x,x)))+(selection.Count>8?" 等":""));Div();
  }
- void Inspect(string id,bool swap=false){chooseTarget=swap;Run("detail",null,new[]{id});}
+ void Inspect(string id,bool swap=false){roomQueue="";chooseTarget=swap;Run("detail",null,new[]{id});}
  string Author(string id)=>Str(cards.GetValueOrDefault(id),"a","");
  void FlipFav(string k){
   if(!cfg.Favorites.Remove(k))cfg.Favorites.Add(k);Save();
  }
  void ToggleOne(string k,bool enabled){
-  var col=current;EnsureCollection(col);Toggle(k,enabled);Notice((enabled?"已启用  ":"已停用  ")+list[k]+"  ·  "+currentName);
+  var col=current;EnsureCollection(col);Toggle(k,enabled);if(enabled)MarkUsed(k);Notice((enabled?"已启用  ":"已停用  ")+list[k]+"  ·  "+currentName);
  }
  void SplitOptions(){
   var groups=Arr(detail,"groups");if(groups.Count==0)return;
@@ -41,10 +41,11 @@ public sealed partial class Plugin {
   bool Matches(string s)=>section=="更换发型"?s.StartsWith("h")&&!s.Contains(':'):section=="更换舞蹈"?s.StartsWith("dance:"):!s.StartsWith("dance:")&&s.Contains(':');
   if(!sources.Any(k=>Matches(k.Key))){Wrap("此模组没有该类目标。请选择相应的工坊栏目。");return;}
   foreach(var kv in sources.Where(k=>Matches(k.Key))){
-   if(Mini("选择来源##"+kv.Key)){source=kv.Key;targets=new();targetQuery="";targetPage=0;Run("targets",new JsonObject{{"src",source}},new[]{k});}
+   if(Mini("选择来源##"+kv.Key)){source=kv.Key;freeTargets=Array.Empty<string>();targets=new();targetQuery="";targetPage=0;Run("targets",new JsonObject{{"src",source}},new[]{k});}
    Same();Wrap(kv.Value.ToString());
   }
   if(source==""||!Matches(source))return;
+  FreePanel(k);
   Gold("目标搜索  ·  "+Str(sources,source));if(Edit("target",ref targetQuery,0,100))targetPage=0;
   var results=targets.Select(x=>x.ToString()).Where(x=>x.Contains(targetQuery,StringComparison.OrdinalIgnoreCase)).ToList();
   if(results.Count==0){Hint("没有匹配的目标，可试试装备编号或名称中的一个词。");return;}
@@ -56,13 +57,16 @@ public sealed partial class Plugin {
  }
  void Packing(){
   Selected();
-  Wrap("勾选一个可导出完整包，多个则合并独立资源。只导出一组选项时请进入模组详情。");
-  if(Primary(section=="合并模组"?"合并为新 PMP":"导出完整 PMP")){if(section=="合并模组"?selection.Count<2:selection.Count!=1)throw new Exception("合并需要至少两个模组，单独导出请勾选一个");Run("pack");}
+  Wrap("把一件模组导出成完整 PMP。只想要其中一组选项时点「拆分选项」。");
+  if(Primary("导出完整 PMP")){if(selection.Count!=1)throw new Exception("请只勾选一个模组");Run("pack");}
   Same();if(B("打开导出目录")){var d=Path.Combine(data,"导出");Directory.CreateDirectory(d);OpenDir(d);}
   if(selection.Count==1&&B("拆分选项"))Inspect(selection.First());
  }
  void Looks(){
-  Selected();Gold("新搭配   ·   保存当前编辑合集内的选项");Edit("look",ref lookName,W()-90*u,80);Same();
+  DressPage();Div();
+  if(B((showOldLooks?"收起":"展开")+"旧版搭配   ·   只切换模组和选项  ("+(cfg.Looks.Count+outfits.Count)+")"))showOldLooks=!showOldLooks;
+  if(!showOldLooks)return;
+  Selected();Gold("新搭配   ·   仅保存编辑合集的模组选项");Edit("look",ref lookName,W()-90*u,80);Same();
   if(B("保存")){
    var name=lookName.Trim();var keys=selection.ToArray();var id=current;
    if(name==""||keys.Length==0||keys.Length>250)throw new Exception("请填写名称并选择 1 到 250 个模组");
@@ -70,7 +74,7 @@ public sealed partial class Plugin {
     EnsureCollection(id);cfg.Looks[name]=keys.Select(x=>new Item(x,State(x).settings)).ToList();Save();message="搭配已保存";lookName="";
    });
   }
-  Div();Wrap("切换将关闭上一套独有的模组。只改变当前编辑合集，不会更换角色实际穿戴。");
+  Div();Wrap("下方为旧式搭配，只切换当前编辑合集中的模组和选项。");
   int i=0;
   void Look(string name,List<Item> items,bool desktop){
    ImGui.PushID(i++);

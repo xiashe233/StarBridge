@@ -284,6 +284,8 @@ public sealed partial class Plugin {
   if(hovered&&Measure(title)>w)Wrap(title);
  }
  void Downloads(){
+  int waitingAt=review==null?-1:WaitIndex(Str(review,"file"));
+  if(waitingAt>=0)PackageBox(waitingAt);
   string status=!watch?"下载监听已暂停":monitor.First?"正在读取下载目录":"下载监听中";
   if(!connected)status+="    ·    安装等待 Penumbra";
   string mode=NeedChoice?"等待选择翻译方式":cfg.Translate==0?"本地机翻":cfg.Translate==1?"仅安装":AutoApiAllowed?"API 已授权":"API 需要确认";
@@ -293,18 +295,6 @@ public sealed partial class Plugin {
   Same();if(B("安装记录"))Navigate("安装记录");
   if(queue.Count>0)Hint("队列等待中  "+queue.Count+" 个文件");
   Div();
-  if(review!=null){
-   int i=WaitIndex(Str(review,"file"));
-   if(i>=0){
-    Gold("等待你确认    "+(i+1)+" / "+PendingDownloads);
-    if(PendingDownloads>1){
-     if(Mini("上一个包"))ShowPackage((i+PendingDownloads-1)%PendingDownloads);
-     Same();if(Mini("下一个包"))ShowPackage((i+1)%PendingDownloads);
-    }
-    DrawPackage();
-    Div();
-   }
-  }
   Gold("添加模组");
   Hint("把 PMP、TTMP2、ZIP、RAR 或 7Z 拖进星匣窗口，可一次拖入多个文件。");
   if(Tab("本地文件",!useDownloadLink))useDownloadLink=false;
@@ -326,16 +316,42 @@ public sealed partial class Plugin {
   Same();if(B("BOOTH"))OpenSite("https://booth.pm/");
   static void OpenSite(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
  }
- void DrawPackage(){
+ // Whatever waits for a decision sits on top of the page in its own highlighted box.
+ float packageHeight;
+ string packageNotes="";
+ void PackageBox(int i){
+  var p=P();float w=W();var size=Pt(w,packageHeight>0?packageHeight:230*u);
+  Rect(p,size,active,14*u);Border(p,size,teal,14*u,2*u);
+  At(p+Pt(22*u,18*u));
+  ImGui.BeginChild("package13",size-Pt(44*u,34*u),false,ImGuiWindowFlags.NoBackground|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
+  try{DrawPackage(i);packageHeight=ImGui.GetCursorPosY()+36*u;}
+  finally{ImGui.EndChild();}
+  At(p+Pt(0,size.Y+16*u));
+ }
+ bool TranslateReady(bool api)=>cfg.Chosen32&&(api?useApi&&model.Trim()!=""&&endpoint.Trim()!="":LocalOK);
+ void DrawPackage(int idx){
   var r=review;
   string f=Str(r,"file"),stage=Str(r,"stage"),kind=Str(r,"kind");
-  int idx=WaitIndex(f);
-  if(idx<0)return;
-  bool auto=pendingPackages[idx].Automatic;
-  DownloadCard("file",Path.GetFileName(f),(auto?"下载监听":"手动添加")+"    ·    "+(stage=="probe"?"待检查":stage=="unknown"?"没有可安装的模组":(cfg.Archive?"全部装完后归档":"保留原包")+(autoEnable?"    ·    启用到 "+currentName:"    ·    不自动启用")),Str(r,"pic"));
-  if(Str(r,"msg")!="")Wrap(Str(r,"msg"));
+  bool auto=pendingPackages[idx].Automatic,working=Busy&&SameDownload(job?.File,f);
+  int versions=Arr(r,"names").Count;
+  string title=working?"正在处理，请稍等":stage=="unknown"?"这个包装不了":stage=="probe"?"要解压这个包看看吗？"
+   :Yes(r,"warning")?r["changes"] is JsonObject same&&same.Count>0?"已经装过同款，选怎么处理":"和已有的模组有重叠，再确认一次":versions>1?"里面有 "+versions+" 个版本，选要装的":"这个包等你确认导入";
+  var p=P();float w=W();
+  Label(p,title,stage=="unknown"?danger:ink,F*1.25f,false,PendingDownloads>1?w-250*u:w,true);
+  if(PendingDownloads>1){
+   string count=(idx+1)+" / "+PendingDownloads;
+   Label(p+Pt(w-240*u,16*u-F/2),count,muted,F);
+   At(p+Pt(w-186*u,0));if(WideButton("prevPack","上一个","",88*u,false,32)){ShowPackage((idx+PendingDownloads-1)%PendingDownloads);return;}
+   At(p+Pt(w-90*u,0));if(WideButton("nextPack","下一个","",88*u,false,32)){ShowPackage((idx+1)%PendingDownloads);return;}
+  }
+  var q=p+Pt(0,F*1.25f+20*u);string pic=Str(r,"pic");float left=52*u;
+  if(pic!=""){ImageBox(pic,q,Pt(92*u,62*u),7*u);left=108*u;}else Icon("Boxes",q+Pt(4*u,6*u),32*u,teal);
+  Label(q+Pt(left,1*u),Path.GetFileName(f),ink,F,false,w-left,true);
+  Label(q+Pt(left,F+8*u),working&&progress!=""?progress:(auto?"刚下载好的":"手动添加的")+"   ·   "+(cfg.Archive?"装完后归档原包":"原包会保留")+"   ·   "+(autoEnable?"装完启用到 "+currentName:"装完先不启用"),muted,F*.92f,false,w-left);
+  At(q+Pt(0,(pic!=""?62*u:F*2+14*u)+12*u));
+  if(stage=="unknown"||stage=="probe"&&kind is "unsafe" or "encrypted"||Yes(r,"warning"))if(Str(r,"msg")!="")Wrap(Str(r,"msg"));
   if(Str(r,"retry")!=""){
-   Gold("上次未完成   "+Str(r,"retry"));
+   ImGui.PushStyleColor(ImGuiCol.Text,danger);Wrap("上次没装成   "+Str(r,"retry"));ImGui.PopStyleColor();
    if(Mini("重新识别")){FinishPackage(f);SchedulePackage(f,true);return;}
   }
   if(stage is "probe" or "unknown"){
@@ -346,14 +362,14 @@ public sealed partial class Plugin {
      Wrap(kind=="encrypted"?"解压密码   ·   仅用于这个包":"解压密码   ·   可留空");
      Edit("archivePwd",ref pass,0,255,true);
     }
-    if(Primary("确认解压并检查")){
+    if(WideButton("unpack","解压并检查","",150*u,true,42)){
      Run("inspect",new JsonObject{{"file",f},{"tag",Str(r,"tag")},{"password",pass}},Array.Empty<string>());
      pass="";return;
     }
     Same();
    }
-   if(B("打开所在目录"))OpenDir(Path.GetDirectoryName(f));
-   Same();if(B("跳过这个包")){IgnoreDownload();return;}
+   if(WideButton("packDir","打开所在目录","",136*u,false,42))OpenDir(Path.GetDirectoryName(f));
+   Same();if(WideButton("skipPack","跳过这个包","",120*u,false,42)){IgnoreDownload();return;}
    var entries=Arr(r,"entries");
    if(entries.Count>0){
     if(Mini(showPackageEntries?"收起清单":"查看清单  ·  最多 20 项"))showPackageEntries=!showPackageEntries;
@@ -363,18 +379,21 @@ public sealed partial class Plugin {
   }
   var names=Arr(r,"names");var zh=Arr(r,"zh");
   bool warning=Yes(r,"warning");
-  if(warning)Gold("所选模组有资源重叠，建议同一部位只选一个版本。");
+  if(warning&&r["changes"] is JsonObject updates&&updates.Count>0)VersionChoices(r,updates);
+  else if(warning)Gold("所选模组有资源重叠，建议同一部位只选一个版本。");
   if(names.Count>1)Wrap("勾选要安装的模组。同款的不同体型通常只选一项，配件可以另选。");
   var options=warning?Arr(r,"pick").Select(v=>v.GetValue<int>()).ToArray():Enumerable.Range(0,names.Count).ToArray();
   if(options.Length>5)Pager("bundlePage",ref packagePage,options.Length,5);
-  foreach(var i in options.Skip(packagePage*5).Take(5)){
+  // A single package needs no checkbox. Unticking it would only leave dead buttons.
+  if(names.Count==1)picks.Add(0);
+  else foreach(var i in options.Skip(packagePage*5).Take(5)){
    string src=names[i].ToString(),cn=i<zh.Count?zh[i]?.ToString()??"":"";
    bool selected=picks.Contains(i);
    if(Check("##version"+i,ref selected)){if(selected)picks.Add(i);else picks.Remove(i);}
    string pref=cfg.Body.Replace("+","").Replace(" ","");
    bool hit=pref.Length>0&&src.Replace("+","").Replace(" ","").Contains(pref,StringComparison.OrdinalIgnoreCase);
    Same();
-   string text=(hit?"[体型匹配]   ":"")+(cn!=""&&cn!=src?cn+"    /    "+src:src);
+   string text=(hit?"[体型匹配]   ":"")+(cn==""||cn==src?src:cn==Path.GetFileNameWithoutExtension(src)?cn:cn+"    /    "+src);
    if(selected||hit)Gold(text);else Wrap(text);
   }
   bool api=cfg.Translate!=1&&(auto?cfg.Translate==2:ManualApi);
@@ -382,12 +401,24 @@ public sealed partial class Plugin {
    var selectedNames=names.DeepClone();
    Ask("只把候选文件的名称发往 "+endpoint+"，不发送目录与压缩包内容。可能产生费用，确认继续？",()=>Run("names",new JsonObject{{"file",f},{"names",selectedNames}},Array.Empty<string>(),false,true));
   }
-  string title=cfg.Translate==1?"仅安装":api?"API 汉化并安装":"本地汉化并安装";
-  if(!cfg.Chosen32){if(Primary("先选择翻译方式"))Navigate("翻译方式");}
-  else if(Primary(title+"  ("+picks.Count+")"))InstallPicks(r,api);
-  Same();if(B("跳过这个包")){IgnoreDownload();return;}
-  if(names.Count>1){Same();if(Mini("清空勾选"))picks.Clear();}
-  if(api&&!useApi)Wrap("本次尚未启用接口。可以在「翻译接口」连接模型，或者把下载方式改为本地机翻。");
+  bool ready=TranslateReady(api),changing=r["changes"] is JsonObject diff&&diff.Count>0;
+  string many=picks.Count>1?" "+picks.Count+" 件":"",verb=changing?"处理所选版本":"导入"+many;
+  ImGui.BeginDisabled(picks.Count==0);
+  bool go=false,plain=false;
+  if(cfg.Chosen32&&cfg.Translate==1)go=plain=WideButton("importPack",verb,"Download",Measure(verb)+76*u,picks.Count>0,46);
+  else{
+   // The choice that works right now is the highlighted one.
+   string zhText=(api?"API 汉化并":"汉化并")+verb,rawText=changing?"不翻译，直接处理":"不翻译，直接导入"+many;
+   if(ready){go=WideButton("importZh",zhText,"Languages",Measure(zhText)+76*u,picks.Count>0,46);Same();}
+   if(WideButton("importRaw",rawText,"Download",Measure(rawText)+76*u,!ready&&picks.Count>0,46))go=plain=true;
+  }
+  ImGui.EndDisabled();
+  if(!(cfg.Chosen32&&cfg.Translate==1)&&!ready){Same();if(WideButton("setZh",!cfg.Chosen32?"先选翻译方式":api?"去连接翻译接口":"去下载离线模型","",150*u,false,46)){Navigate(cfg.Chosen32&&api?"翻译接口":"翻译方式");return;}}
+  Same();if(WideButton("skipPack","跳过","",76*u,false,46)){IgnoreDownload();return;}
+  if(names.Count>1){Same();if(WideButton("clearPicks","清空勾选","",96*u,false,46))picks.Clear();}
+  if(go){InstallPicks(r,api&&!plain,plain);return;}
+  if(picks.Count==0)Hint("先勾选要装的版本。");
+  else if(!(cfg.Chosen32&&cfg.Translate==1)&&!ready)Hint("翻译还没设置好。可以先直接导入，以后在「批量汉化」里随时能翻。");
   string notes=Str(r,"notes");
   if(notes!=""){
    if(Mini(api?"API 翻译作者说明":"离线翻译作者说明")){
@@ -396,20 +427,29 @@ public sealed partial class Plugin {
     else if(api)Ask("将作者说明发往 "+endpoint+"，可能产生费用。继续？",()=>Run("note",payload,Array.Empty<string>(),false,true));
     else Run("note",payload);
    }
-   Wrap(notes);
+   bool full=packageNotes==f,longer=notes.Length>180||notes.Count(c=>c=='\n')>3;
+   if(longer){Same();if(Mini(full?"收起说明":"展开说明"))packageNotes=full?"":f;}
+   string shown=notes;
+   if(longer&&!full)shown=Brief(string.Join("  ",notes.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)),160);
+   Hint(shown);
   }
  }
- void InstallPicks(JsonObject r,bool api){
+ void InstallPicks(JsonObject r,bool api,bool plain=false){
   if(picks.Count==0){message="请先勾选要安装的模组";return;}
   if(api&&(!useApi||model.Trim()==""||endpoint.Trim()=="")){Navigate("翻译接口");return;}
   bool warning=Yes(r,"warning")&&picks.IsSubsetOf(Arr(r,"pick").Select(x=>x.GetValue<int>()));
   var request=new JsonObject{{"file",Str(r,"file")},{"password",reviewPW},{"tag",Str(r,"tag")},
-   {"pick",J(picks.OrderBy(x=>x))},{"cache",Str(r,"cache")},{"allowOverlap",warning}};
-  void Send()=>Run("install",request,Array.Empty<string>(),false,api);
+   {"pick",J(picks.OrderBy(x=>x))},{"cache",Str(r,"cache")},{"allowOverlap",warning},{"plain",plain}};
+  bool updating=AttachDecisions(r,request);
+  void Send(){
+   if(updating&&fitting!=null)throw new Exception("请先结束试穿");
+   if(updating)CaptureVersions(request);
+   Run("install",request,Array.Empty<string>(),false,api);
+  }
   if(api||warning||picks.Count>1||autoEnable||cfg.Archive){
    Ask("确认安装已选的 "+picks.Count+" 个模组？"
     +(api?" 将把选中的模组文本发往 "+endpoint+"，服务商可能收费。":"")
-    +(warning?" 有相同资源路径，启用后可能互相覆盖。":"")
+    +(updating?" 将备份旧目录并替换文件，所有合集都会受影响。":warning?" 有相同资源路径，启用后可能互相覆盖。":"")
     +(autoEnable?" 将启用到 "+currentName+"。":"")
     +(cfg.Archive?" 完整安装后会归档下载目录中的原包。":""),Send);
   }else Send();

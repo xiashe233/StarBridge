@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.0.2")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
 namespace StarBridge;
 public sealed partial class Plugin : IDalamudPlugin {
  readonly IDalamudPluginInterface pi;
@@ -21,7 +21,9 @@ public sealed partial class Plugin : IDalamudPlugin {
  string report="等待连接 Penumbra";
  string scannedRoot="";
  readonly HashSet<string> checkedIds=new(StringComparer.OrdinalIgnoreCase);
+ readonly Dictionary<string,int> registerTries=new();
  void Discover(string root,bool manual){
+  if(manual)registerTries.Clear();
   if(scannedRoot!=root||manual){checkedIds.Clear();scannedRoot=root;}
   nextScan=Environment.TickCount64+15000;
   var before=pi.GetIpcSubscriber<Dictionary<string,string>>("Penumbra.GetModList").InvokeFunc();
@@ -37,11 +39,16 @@ public sealed partial class Plugin : IDalamudPlugin {
     if(!marker.Exists||marker.Length!=32||(marker.Attributes&FileAttributes.ReparsePoint)!=0)continue;
     var id=File.ReadAllText(marker.FullName);
     var meta=new FileInfo(Path.Combine(d,"meta.json"));
-    if(!Guid.TryParseExact(id,"N",out _)||!meta.Exists||(meta.Attributes&FileAttributes.ReparsePoint)!=0||checkedIds.Contains(id))continue;
+    if(!Guid.TryParseExact(id,"N",out _)||!meta.Exists||(meta.Attributes&FileAttributes.ReparsePoint)!=0||checkedIds.Contains(id)||registerTries.GetValueOrDefault(id)>1)continue;
     var code=pi.GetIpcSubscriber<string,int>("Penumbra.AddMod.V5").InvokeFunc(folder);
     var after=pi.GetIpcSubscriber<Dictionary<string,string>>("Penumbra.GetModList").InvokeFunc();
     if(after.ContainsKey(folder)){added++;checkedIds.Add(id);ExternalArrival(folder,after[folder]);}
-    else{errors++;detail=folder+"  返回码 "+code;}
+    else{
+     errors++;detail=folder;
+     // Penumbra reports success even when it cannot read the mod. Repeating the call every
+     // few seconds would only repeat its error notice, so stop after two tries.
+     registerTries[id]=registerTries.GetValueOrDefault(id)+1;
+    }
     if(added+errors>=8){nextScan=Environment.TickCount64+3000;break;}
    }catch(Exception ex){errors++;detail=ex.Message;log.Error(ex,"星匣添加 "+folder);}
   }
@@ -51,16 +58,16 @@ public sealed partial class Plugin : IDalamudPlugin {
   if(added>0)Notice(report,false);
   else if(search=="Star_"&&opened)message=report;
  }
- public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IPlayerState playerState)
-  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {player=playerState;dropManager=drop;readback=captureService;LoadType();}
+ public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IPlayerState playerState,IClientState clientState,IUnlockState unlockState,ICondition condition)
+  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {player=playerState;client13=clientState;unlocks13=unlockState;condition13=condition;dropManager=drop;readback=captureService;LoadType();}
  private Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,string configRoot) {
   dir=configRoot;
   this.pi=pi;fw=framework;this.log=log;Directory.CreateDirectory(dir);
-  this.textures=textures;this.toast=toast;Start();this.commands=commands;commands.AddHandler("/star",new CommandInfo(Open){HelpMessage="星匣模组管家 · /star sync 同步 · /star help 教程"});pi.UiBuilder.Draw+=Draw;pi.UiBuilder.OpenMainUi+=Show;pi.UiBuilder.OpenConfigUi+=Settings;fw.Update+=Tick;
+  this.textures=textures;this.toast=toast;Start();this.commands=commands;commands.AddHandler("/star",new CommandInfo(Open){HelpMessage="星匣模组管家 · /star quick 快捷衣柜 · /star sync 同步 · /star help 教程"});pi.UiBuilder.Draw+=Draw;pi.UiBuilder.OpenMainUi+=Show;pi.UiBuilder.OpenConfigUi+=Settings;fw.Update+=Tick;
  }
- public void Dispose() {EndFittingOnUnload();Stop();pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Show;pi.UiBuilder.OpenConfigUi-=Settings; commands.RemoveHandler("/star");fw.Update-=Tick;try{File.Delete(Path.Combine(dir,"online"));}catch{}}
+ public void Dispose() {EndPhoto();RestoreGameUi();CloseRoom13();EndFittingOnUnload();Stop();pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Show;pi.UiBuilder.OpenConfigUi-=Settings; commands.RemoveHandler("/star");fw.Update-=Tick;try{File.Delete(Path.Combine(dir,"online"));}catch{}}
  void Tick(IFramework _){
-  try{FittingTick();Pump();}catch(Exception ex){message=ex.Message;}
+  try{UiTick();SettingsTick();FittingTick();Pump();Tick13();}catch(Exception ex){message=ex.Message;}
   if(Environment.TickCount64<next)return;
   next=Environment.TickCount64+2200;
   try{
@@ -119,11 +126,12 @@ public sealed partial class Plugin : IDalamudPlugin {
  
  void Open(string _,string args){
   if(shot!=null){EndPhoto();if(string.IsNullOrWhiteSpace(args))return;}
+  if(args.Trim().Equals("quick",StringComparison.OrdinalIgnoreCase)){OpenQuick();return;}
   if(folded){folded=false;opened=true;if(string.IsNullOrWhiteSpace(args))return;}
   if(args.Trim().Equals("help",StringComparison.OrdinalIgnoreCase)){opened=true;Navigate("新手教程");return;}
   if(args.Trim().Equals("sync",StringComparison.OrdinalIgnoreCase)){
    opened=true;Navigate("我的衣柜");filter="全部";search="Star_";page=0;refresh=0;next=0;nextScan=0;
-   checkedIds.Clear();report="等待连接 Penumbra";return;
+   checkedIds.Clear();registerTries.Clear();report="等待连接 Penumbra";return;
   }
   if(!string.IsNullOrWhiteSpace(args)){opened=true;Navigate("我的衣柜");search=args.Trim();filter="全部";}else opened=!opened;
   refresh=0;page=0;

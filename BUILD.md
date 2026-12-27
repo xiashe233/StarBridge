@@ -1,6 +1,6 @@
-# 星匣 StarBridge 1.1.0.2 正式版源码与构建
+# 星匣 StarBridge 1.3.0.0 正式版源码与构建
 
-维护者为夏舍 · Xaes。这里提供 1.1 正式版源码快照。普通用户请按仓库首页安装插件。
+维护者为夏舍 · Xaes。这里提供 1.3 正式版源码快照。普通用户请按仓库首页安装插件。
 
 | 目录 | 用途 |
 | --- | --- |
@@ -33,6 +33,8 @@ py -3.12 -m venv .venv
 ```
 
 结果在 build/dist/StarBridge。每次构建会重建本地输出，请勿直接在正在运行的插件目录内构建。先用隔离的测试目录和模组副本验证。仅供本机测试的构建内容请勿直接提交。
+
+官方译名库 `src/StarCore/ffnames.json` 由国服与国际服同编号的游戏数据表对照生成，来源为 GitHub 的 thewakingsands/ffxiv-datamining-cn 与 xivapi/ffxiv-datamining。构建脚本会一并打包。插件隐藏游戏界面时使用 FFXIVClientStructs，编译需允许 unsafe。
 
 ## 自检
 
