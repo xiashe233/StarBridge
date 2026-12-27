@@ -17,6 +17,7 @@ public sealed partial class Plugin {
   Hint(conflicts
    ?"多个模组替换同一路径时，实际显示取决于合集、选项和优先级。先在 Penumbra 对照，确有问题再停用其中一个。"
    :"检查可读取的 v4 模组，包含未启用的选项。文件丢失时，可从同一版本的原始 PMP 补回。扫描不会写入模组。");
+  if(conflicts&&Primary("只看角色当前冲突")){Navigate("冲突处理");ScanConflict("");return;}
   if(!conflicts&&B("查找范围与备份"))Navigate("备份管理");
   if(!conflicts)Same();
   if(Primary(diagnosis==null?(conflicts?"检测资源重叠":"开始体检"):"重新检测")){
@@ -106,7 +107,6 @@ public sealed partial class Plugin {
     if(root!=path||k!=repairMod||tag!=Str(repairInfo,"tag"))throw new Exception("修复清单已变化，请重新预览");
     Run("repair",new JsonObject{{"file",pack},{"tag",tag}},new[]{k});
    });
-   ImGui.SetScrollY(0);
   }
   Same();if(B("更换原包"))PickRepair(k);
   Same();if(B("取消修复")){repairMod="";repairInfo=null;repairSrc="";return;}

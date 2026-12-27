@@ -25,7 +25,7 @@ $libs=@('Dalamud','Dalamud.Bindings.ImGui','Dalamud.Bindings.ImGuizmo','Dalamud.
 $libs=@($libs)+@(Get-ChildItem "$PSHOME/ref/*.dll"|ForEach-Object {$_.FullName})
 $refs=[Microsoft.CodeAnalysis.MetadataReference[]]@($libs|ForEach-Object {[Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($_)})
 $trees=[Microsoft.CodeAnalysis.SyntaxTree[]]@(Get-ChildItem "$PSScriptRoot/src/StarBridge" -File -Filter *.cs | Where-Object {$_.Name -ne 'bridgeTest.cs'}| ForEach-Object {[Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText((Get-Content $_.FullName -Raw -Encoding UTF8),$null,$_.Name)})
-$opt=[Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions]::new([Microsoft.CodeAnalysis.OutputKind]::DynamicallyLinkedLibrary)
+$opt=[Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions]::new([Microsoft.CodeAnalysis.OutputKind]::DynamicallyLinkedLibrary).WithAllowUnsafe($true)
 $c=[Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create('StarBridge',$trees,$refs,$opt)
 $f=[IO.MemoryStream]::new()
 $r=$c.Emit($f)
@@ -53,7 +53,7 @@ $runtimeData=@()
 $sslData=& $py -X utf8 -c "import ssl,pathlib; print(pathlib.Path(ssl.__file__).with_name('codex-rejected-cas.pem'))"
 if($LASTEXITCODE -ne 0){throw 'unable to locate SSL runtime files'}
 if(Test-Path -LiteralPath $sslData -PathType Leaf){$runtimeData+=@('--add-data',"${sslData}:.")}
-& $py -X utf8 -m PyInstaller --onedir --console --noupx --noconfirm --name StarCore --log-level WARN @runtimeData --add-data "data/notices:notices" --add-data "data/StarConvert.exe:." --add-data "data/catalog.json:." --add-data "data/anim.json:." --add-data "data/hair.json:." --add-data "data/expanded.flag:." --add-binary "$deps/sentencepiece.libs/*.dll:sentencepiece.libs" --add-binary "$deps/sentencepiece.libs/msvcp*.dll:." --collect-binaries ctranslate2 --exclude-module tkinter --exclude-module torch --exclude-module transformers --distpath $out "$PSScriptRoot/src/StarCore/core.py"
+& $py -X utf8 -m PyInstaller --onedir --console --noupx --noconfirm --name StarCore --log-level WARN @runtimeData --add-data "data/notices:notices" --add-data "data/StarConvert.exe:." --add-data "data/catalog.json:." --add-data "data/anim.json:." --add-data "data/hair.json:." --add-data "data/expanded.flag:." --add-data "$PSScriptRoot/src/StarCore/ffnames.json:." --add-binary "$deps/sentencepiece.libs/*.dll:sentencepiece.libs" --add-binary "$deps/sentencepiece.libs/msvcp*.dll:." --collect-binaries ctranslate2 --exclude-module tkinter --exclude-module torch --exclude-module transformers --distpath $out "$PSScriptRoot/src/StarCore/core.py"
 if($LASTEXITCODE -ne 0){throw 'engine build failed'}
 
 

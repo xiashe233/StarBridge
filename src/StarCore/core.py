@@ -1,6 +1,7 @@
 """One request on stdin per invocation. Only protocol JSON goes to stdout."""
 from pathlib import Path
 import os,sys,json,zipfile,threading,shutil,uuid,re,tempfile,time,hashlib,urllib.request,io
+import manager12 as mgr, manage13 as plus
 import converter11,wardrobe11,recovery11
 import hub,engine,library as lib,artisan as art,swap,firstuse,bundle31,repair31
 from hub import read,encode,safe
@@ -172,7 +173,7 @@ def install(q,root,op):
    if ext in bundle31.BUNDLES:
     files,pic,notes,listing=bundle31.extract(p,tmp,password,report,cachepic)
    else:
-    files,pic,notes,listing=[(p.name,bundle31.leaf_password(p,password,tmp))],'','',[p.name]
+    files,pic,notes,listing=[(p.name,bundle31.leaf_password(p,password,tmp,report))],'','',[p.name]
    require(filetag(p)==tag,'压缩包已改变，请重新检查')
    if not files:
     return dict(review=True,file=str(p),tag=tag,stage='unknown',kind='unknown',entries=listing,names=[],zh=[],msg='未找到可用的 PMP、TTMP2 或 Penumbra 目录。可查看文件清单，手动解压后拖入独立包，或跳过。')
@@ -186,7 +187,7 @@ def install(q,root,op):
    info['cache']=keep
   if op=='inspect' or (len(files)>1 and not q.get('pick')):
    retain()
-   return dict(review=True,msg=info.get('notice','')+f'发现 {len(files)} 个模组包，请选择需要的版本',**info)
+   return dict(review=True,msg=info.get('notice','')+(f'发现 {len(files)} 个模组包，请选择需要的版本' if len(files)>1 else '等你确认导入'),**info)
   response=install_selected(q,root,p,files,tag,info,flags)
   if response.get('review'):
    retain()
@@ -221,21 +222,24 @@ def install_selected(q,root,p,files,tag,info,flags):
   targets.extend(sources[:4])
   if not art.cover(stage,m) and pic and not (stage/'preview.jpg').exists() and Path(pic).parent==DATA/'封面' and not lib.linked(Path(pic)) and Path(pic).is_file():shutil.copyfile(pic,stage/'preview.jpg')
  opt['preflight']=preflight
+ changes={};reloaded=[]
+ opt['stop']=stop;opt['manage']=q.get('manage12',False)
  for i in picks:
   name,f=files[i]
   stats=dict(name=Path(name).stem,folder='',status='error',translated=0,candidates=0,mode=('api' if opt['cfg'] else 'local') if any(flags) else 'none',reason='',pic='',source=name)
-  opt['stats']=stats
+  opt['stats']=stats;opt['decision']=(q.get('decisions') or {}).get(str(i))
   results.append(stats)
   try:
    require(filetag(p)==tag,'下载内容已变化')
    if f.suffix.lower()=='.ttmp2':require(q.get('game'),'请先设置游戏目录')
    report('安装 '+name[:60])
    folder=hub.build(root,f,'install',opt,stop,report)
-   out.append(folder)
-   try:recovery11.remember(root/folder,f,q.get('keepPack',False))
+   if stats.get('updated'):reloaded.append(folder)
+   else:out.append(folder)
+   try:recovery11.remember(root/folder,p if p.suffix.lower()=='.pmp' and not q.get('keepPack') else f,q.get('keepPack',False))
    except Exception:errors.append('安装成功，但未能记录或归档原包 '+name)
    stats.update(folder=folder,status='installed')
-   if not any(flags):stats['reason']='未开启汉化'
+   if not any(flags):stats['reason']='没有翻译，保留原文'
    elif not stats['candidates']:stats['reason']='所选范围没有可汉化的英文'
    elif not stats['translated']:stats['reason']='没有可写入的有效译文，已保留原文'
    elif stats['translated']<stats['candidates']:stats['reason']='部分原文已保留'
@@ -245,7 +249,11 @@ def install_selected(q,root,p,files,tag,info,flags):
    warn.append([i,str(ex)]);stats.update(status='overlap',reason=str(ex),translated=0)
   except engine.Cancelled:raise
   except Exception as ex:
-   why=str(ex)[:180]
+   if stats.get('match'):
+    changes[str(i)]=stats['match'];stats['status']='overlap'
+    warn.append([i,'识别到同款模组，请选择更新、独立安装或跳过'])
+    continue
+   why='模组包打不开，可能没下载完整。请重新下载。' if isinstance(ex,zipfile.BadZipFile) else str(ex)[:180]
    for secret in [q.get('password',''),q.get('secret','')]:
     if secret:why=why.replace(secret,'***')
    errors.append(name+'  '+why)
@@ -261,10 +269,11 @@ def install_selected(q,root,p,files,tag,info,flags):
    if target.exists():target=dst/(p.stem+'-'+uuid.uuid4().hex[:6]+p.suffix)
    p.rename(target);msg+='  ·  原包已归档'
   except Exception:msg+='  ·  原包留在下载目录'
+ if reloaded:msg+=f' 已更新 {len(reloaded)} 个，原目录可从版本备份恢复'
  if warn:
   msg+='  '+warn[0][1]
-  return dict(review=True,warning=True,pick=[x[0] for x in warn],results=results,added=out,msg=msg,**info)
- return dict(msg=msg,added=out,results=results,failed=not out)
+  return dict(review=True,warning=True,changes=changes,reload=reloaded,pick=[x[0] for x in warn],results=results,added=out,msg=msg,**info)
+ return dict(msg=msg,added=out,results=results,reload=reloaded,failed=not (out or reloaded))
 def dispatch(q):
  op=q['op']
  if op=='component':
@@ -330,12 +339,41 @@ def dispatch(q):
  root=directory(q['path'])
  require(not (root/'sqpack').exists() and not (root/'meta.json').exists(),'请核对 Penumbra 模组根目录')
  if op in ('install','upgrade'):return install(q,root,op)
+ if op=='lookpic':
+  value=q['capture']
+  require(isinstance(value,str) and 0<len(value)<=8*1024**2,'截图大小不符')
+  binary=art.base64.b64decode(value,validate=True)
+  require(binary.startswith(b'\x89PNG\r\n\x1a\n'),'截图格式异常')
+  raw=art.base64.b64decode(art.thumbnail(io.BytesIO(binary)).split(',')[1])
+  name=q['look'];dst=DATA/'搭配封面'/(key(name+lib.digest(raw))+'.jpg')
+  lib.atom(dst,raw)
+  return dict(msg='已保存搭配封面',look=name,pic=str(dst))
+ if op=='space13':return plus.space(root,mods(root),report,DATA)
+ if op=='bin13':return plus.bins(root)
+ if op=='trash13':return plus.trash(q,root)
+ if op=='purge13':return plus.purge(q,root)
+ if op=='recognize13':return plus.recognize(q,mods(root))
+ if op=='deps13':return plus.dependencies(mods(root),set(q['enabled']))
+ if op=='tags13':
+  found={}
+  for k,(md,m) in mods(root):
+   names=plus.labels(m).split()
+   if q.get('image'):
+    try:names+=plus.colors(displaypic(md.p.parent,m))
+    except Exception:pass
+   if names:found[k]=sorted(set(names))
+  return dict(found=found,msg=f'生成 {len(found)} 组标签建议，保留已有标签。')
+ if op=='conflict12':return mgr.diagnose(q,root,mods(root))
+ if op=='dupes12':return mgr.duplicates(root,mods(root),report)
+ if op=='park12':return mgr.park(q,root)
+ if op=='vault12':return mgr.vault(root)
+ if op=='restore12':return mgr.restore(q,root)
  if op=='library':
   cards=[]
   for k,(md,m) in mods(root):
    try:
     profile=wardrobe11.classify(m)
-    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',**profile,pic=displaypic(md.p.parent,m),bk=md.saved,left=len(md.select([False,True,True])),date=int(md.p.stat().st_ctime)))
+    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',**profile,smart=plus.labels(m),blurb=str(m.get("Description") or "")[:500],pic=displaypic(md.p.parent,m),bk=md.saved,left=len(md.select([False,True,True])),pending=[sum(1 for _ in md.select(f)) for f in ([True,False,False],[False,True,False],[False,False,True])],date=int(md.p.stat().st_ctime)))
    except Exception:continue
   return dict(cards=cards,msg=f'读取了 {len(cards)} 个可编辑模组')
  if op=='batchRepair':
@@ -388,7 +426,7 @@ def dispatch(q):
  if op=='detail':
   paths=art.resources(m)
   clashes=[other['Name'] for k,(_,other) in mods(root) if k not in ids and paths & art.resources(other)]
-  return dict(**wardrobe11.classify(m,True),title=m['Name'],desc=str(m.get('Description') or '')[:4000],groups=[g['Name'] for g in m.get('Groups',[])],sources=labels(m),clashes=clashes[:24],total=len(paths),pic=displaypic(md.p.parent,m))
+  return dict(zh=plus.translations(md,ids[0]),**wardrobe11.classify(m,True),title=m['Name'],desc=str(m.get('Description') or '')[:4000],groups=[g['Name'] for g in m.get('Groups',[])],sources=labels(m),clashes=clashes[:24],total=len(paths),pic=displaypic(md.p.parent,m))
  if op=='cover':
   if 'capture' in q:
    value=q['capture']
@@ -413,9 +451,10 @@ def dispatch(q):
   opts=[('发型 '+h[1:],h) for h in art.hairtargets(m,src)] if hair else swap.targets(src)
   if op=='targets':
    if not hair:swap.check_compatibility(m,src)
-   return dict(targets=[x[0] for x in opts])
+   return dict(targets=[x[0] for x in opts],**({} if hair else plus.recommendations(src,opts,plus.occupied(mods(root)))))
   dest=next((y for x,y in opts if x==q['target']),None)
   require(dest,'目标已变化，请重选')
+  if q.get('freeOnly') and not hair:plus.validate_target(src,dest,mods(root))
   out=hub.build(root,md.p.parent,'hair' if hair else 'move',dict(src=src,dst=dest),stop,report)
   return dict(added=[out],msg='已生成副本  '+q['target']+'。切换前请关闭原版')
  if op=='pack':
@@ -426,9 +465,16 @@ def dispatch(q):
  flags=q.get('flags',[False,True,True])
  if op=='cost':
   e=engine.Engine();e.load()
-  pieces={t for x,_ in ms.values() for s in x.select(flags).values() for use,t in e.plan(s) if use}
+  pieces={t for x,_ in ms.values() for s in x.select(flags).values() for use,t in e.whole(s) if use}
+  if q.get('rateModel'):
+   db=DATA/'缓存.sqlite'
+   if db.is_file():
+    try:
+     with engine.sqlite3.connect(db) as con:pieces.difference_update(x[0] for x in con.execute('SELECT src FROM cache WHERE k=?',('api2:'+q.get('rateUrl','')+'|'+q['rateModel'],)))
+    except engine.sqlite3.Error:pass
   length=sum(map(len,pieces))
-  return dict(msg=f'粗估输入 {int(length*.5+185*((len(pieces)+11)//12))} Token，输出 {int(length*.45+len(pieces)*12)} Token。实际以服务商为准')
+  a=int(length*.5+1300*((len(pieces)+11)//12));b=int(length*.45+len(pieces)*12)
+  return dict(inTok=a,outTok=b,msg=f'粗估输入 {a} Token，输出 {b} Token。实际以服务商为准')
  if op in ('preview','autoText'):
   texts=[s for x,_ in ms.values() for s in x.select(flags).values()]
   values=translator(texts,q)
@@ -448,7 +494,9 @@ def dispatch(q):
      if not items:continue
      require(all(r['hash']==x.hash and x.fields[tuple(r['key'])]==r['src'] for r in items),'模组已变化，请重新预览')
      ok=lib.apply(x,{tuple(r['key']):r['dst'] for r in items})
-     if ok:corrections.update({r['src']:r['dst'] for r in items if r['dst']!=r['old']})
+     if ok:
+      for r in items:
+       if r['dst']!=r['old']:corrections[r.get('original') or r['src']]=r['dst']
     if ok:changed.append(k)
    except Exception as e:errors.append(str(e)[:95])
   if corrections:

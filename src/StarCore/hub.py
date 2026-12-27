@@ -149,7 +149,9 @@ def openpack(src,tmp):
    finally:
     if p.poll() is None:p.kill()
   return out
- if src.suffix.lower()!='.zip':return src
+ if src.suffix.lower()!='.zip':
+  import bundle31
+  return bundle31.normal(src,tmp)
  with zipfile.ZipFile(src) as z:
   files=entries(z)
   if any(k.split('/')[-1]=='meta.json' for k in files):return src
@@ -175,12 +177,15 @@ def notify(root,dest,token,enable):
  except OSError:pass
  return '未收到卫月回执，请重扫并检查合集'
 def installed(root,m,original=False):
+ fallback=None
  for p in root.glob('*/meta.json'):
   try:
    if linked(p.parent) or linked(p):continue
    x=read(p.read_bytes())
-   if x.get('Identifier')==m['Identifier'] or (original and (x.get('Name','').casefold(),x.get('Author') or '')==(m['Name'].casefold(),m.get('Author') or '')):return p.parent.name
+   if x.get('Identifier')==m['Identifier']:return p.parent.name
+   if original and (x.get('Name','').casefold(),x.get('Author') or '')==(m['Name'].casefold(),m.get('Author') or ''):fallback=p.parent.name
   except Exception:continue
+ return fallback
 def build(root,source,job,opts,stop,report):
  root=Path(root).resolve();source=Path(source).resolve()
  if job!='upgrade' and (not root.is_dir() or root==root.parent or (root/'sqpack').exists() or (root/'meta.json').exists() or root.is_relative_to(opts.get('game',GAME).resolve())):raise ValueError('请核对 Penumbra 根目录')
@@ -217,8 +222,30 @@ def build(root,source,job,opts,stop,report):
   stats['name']=m['Name']
   folder='Star_'+key[:12]+'_'+short(m['Name'])
   dest=root/folder
+  for left in root.glob('Star_'+key[:12]+'_*'):
+   # Without meta.json this is only the remains of an install that another program emptied.
+   # Set it aside, never delete it, so the same package can be installed again.
+   if left.is_dir() and not linked(left) and (left/'.star-install').is_file() and not (left/'meta.json').exists():
+    aside=library.DATA/'残缺模组';aside.mkdir(exist_ok=True)
+    shutil.move(left,aside/(left.name+'-'+uuid.uuid4().hex[:6]))
   if dest.exists() or next(root.glob('Star_'+key[:12]+'_*'),None):raise Duplicate('同一包或转换副本已存在，未重复安装')
   old=installed(root,m,job!='move')
+  if old and job=='install' and opts.get('manage'):
+   import manager12 as mgr
+   if mgr.same_pack(root/old,key):raise Duplicate('同一包已经更新过，已跳过')
+   found=mgr.candidate(root,old,m,key)
+   request=opts.get('decision') or {}
+   if request.get('item')!=found:
+    if request:raise ValueError('候选或原包已经变化，请重新导入')
+    stats['match']=found
+    raise Duplicate('检测到同款模组，等待选择')
+   if request.get('action')=='update':
+    return mgr.update(root,stage,found,opts,report)
+   if request.get('action')=='copy':
+    m['Identifier']=ident();m['Name']+=' · 独立版 '+str(m.get('Version') or key[:5])
+    atom(stage/'meta.json',encode(m));old=None
+   else:raise ValueError('请先选择处理方式')
+  elif opts.get('decision'):raise ValueError('原模组已变化，请重新导入')
   if old:raise Duplicate('已有同名同作者或同标识模组，未覆盖 '+old)
   engine.guard(stop)
   if opts.get('preflight'):opts['preflight'](m,stage)

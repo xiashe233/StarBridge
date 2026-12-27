@@ -45,38 +45,56 @@ public sealed partial class Plugin {
    "待译"=>Remaining(k)>0,"已备份"=>Yes(c,"bk"),"最近试穿"=>cfg.RecentFits.Contains(k),_=>true
   };
  }
+ // Name, current value, default value and how to reset it. Used by the counter and the chips.
+ IEnumerable<(string value,Action reset)> ActiveFilters(){
+  if(filter!="全部")yield return (filter,()=>filter="全部");
+  if(part!=parts[0])yield return (part,()=>part=parts[0]);
+  if(gender!=genders[0])yield return (gender,()=>gender=genders[0]);
+  if(figure!=figures[0])yield return (figure,()=>figure=figures[0]);
+  if(sizeFilter!=sizes[0])yield return ("尺码 "+sizeFilter,()=>sizeFilter=sizes[0]);
+  if(race!=races[0])yield return (race,()=>race=races[0]);
+  if(stateFilter!=states[0])yield return (stateFilter,()=>stateFilter=states[0]);
+  if(tagFilter!="所有标签")yield return ("标签 "+tagFilter,()=>tagFilter="所有标签");
+ }
  void Filters(){
-  bool activeFilter=part!=parts[0]||gender!=genders[0]||tagFilter!="所有标签"||stateFilter!=states[0]||figure!=figures[0]||race!=races[0]||sizeFilter!=sizes[0];
-  if(B(expanded?"收起筛选":activeFilter?"筛选中 · 展开":"更多筛选"))expanded=!expanded;
-  Same();
-  if(MenuChoice("tagFilter",ref tagFilter,new[]{"所有标签"}.Concat(AllTags()).ToArray(),152*u)){page=0;InvalidateOrder();}
-  Same();if(B("清除筛选")){ResetFilters();filter="全部";search="";}
-  Same();if(B("管理标签"))Navigate("我的标签");
-  if(!expanded)return;
-  var width=(W()-36*u)/4;
-  void ChooseFilter(string name,ref string value,string[] options){
-   if(MenuChoice(name,ref value,options,width)){page=0;InvalidateOrder();}
-  }
-  ChooseFilter("part",ref part,parts);Same();ChooseFilter("gender",ref gender,genders);
-  Same();ChooseFilter("body",ref figure,figures);Same();ChooseFilter("size",ref sizeFilter,sizes);
-  ChooseFilter("race",ref race,races);Same();ChooseFilter("state",ref stateFilter,states);
-  Same();if(MenuChoice("presets",ref preset,cfg.Presets.Keys.ToArray(),width*2)){
-   var values=JsonSerializer.Deserialize<string[]>(cfg.Presets[preset]);
-   if(values.Length==9){
-    (filter,part,gender,figure,sizeFilter,race,stateFilter,tagFilter,search)=(values[0],values[1],values[2],values[3],values[4],values[5],values[6],values[7],values[8]);
-    page=0;InvalidateOrder();
+  if(expanded){
+   var width=(W()-33*u)/4;
+   void ChooseFilter(string name,ref string value,string[] options){
+    if(MenuChoice(name,ref value,options,width)){page=0;InvalidateOrder();}
    }
+   ChooseFilter("part",ref part,parts);Same();ChooseFilter("gender",ref gender,genders);
+   Same();ChooseFilter("body",ref figure,figures);Same();ChooseFilter("size",ref sizeFilter,sizes);
+   ChooseFilter("race",ref race,races);Same();ChooseFilter("state",ref stateFilter,states);
+   Same();ChooseFilter("tagFilter",ref tagFilter,new[]{"所有标签"}.Concat(AllTags()).ToArray());
+   Same();if(ImGui.Button("管理标签",Pt(width,0)))Navigate("我的标签");
+   if(MenuChoice("presets",ref preset,cfg.Presets.Keys.ToArray(),width)){
+    var values=JsonSerializer.Deserialize<string[]>(cfg.Presets[preset]);
+    if(values.Length==9){
+     (filter,part,gender,figure,sizeFilter,race,stateFilter,tagFilter,search)=(values[0],values[1],values[2],values[3],values[4],values[5],values[6],values[7],values[8]);
+     page=0;InvalidateOrder();
+    }
+   }
+   Same();ImGui.SetNextItemWidth(width);ImGui.InputTextWithHint("##presetName","给当前筛选起名",ref saveFilter,70);Same();
+   if(ImGui.Button("保存方案",Pt(width,0))&&saveFilter.Trim()!=""){
+    preset=saveFilter.Trim();
+    cfg.Presets[preset]=JsonSerializer.Serialize(new[]{filter,part,gender,figure,sizeFilter,race,stateFilter,tagFilter,search});
+    Save();saveFilter="";
+   }
+   Same();if(ImGui.Button("删除方案",Pt(width,0))){cfg.Presets.Remove(preset);preset="选择方案";Save();}
   }
-  Edit("presetName",ref saveFilter,width*1.6f,70);Same();
-  if(B("保存方案")&&saveFilter.Trim()!=""){
-   preset=saveFilter.Trim();
-   cfg.Presets[preset]=JsonSerializer.Serialize(new[]{filter,part,gender,figure,sizeFilter,race,stateFilter,tagFilter,search});
-   Save();saveFilter="";
+  var on=ActiveFilters().ToArray();
+  if(on.Length==0)return;
+  float left=W();int n=0;
+  foreach(var (value,reset) in on){
+   float need=ImGui.CalcTextSize(value).X+62*u;
+   if(n>0&&left>need)Same();else left=W();
+   left-=need;
+   if(B(value+"   ×##chip"+n++)){reset();page=0;InvalidateOrder();}
   }
-  Same();if(B("删除方案")){cfg.Presets.Remove(preset);preset="选择方案";Save();}
+  Same();if(B("全部清除")){ResetFilters();filter="全部";search="";}
  }
  void BatchLabels(){
-  Edit("batchTag",ref batchTag,Math.Min(200*u,W()*.36f),100);
+  ImGui.SetNextItemWidth(Math.Min(220*u,W()*.36f));ImGui.InputTextWithHint("##batchTag","给所选模组加标签，逗号分隔",ref batchTag,100);
   void Change(bool add){
    var tags=ParseTags(batchTag);
    if(tags.Length==0||selection.Count==0){message="请先勾选模组并输入标签";return;}
@@ -91,7 +109,7 @@ public sealed partial class Plugin {
   var c=cards.GetValueOrDefault(k)??detail;
   var a=cfg.Parts.GetValueOrDefault(k,"自动部位");
   var b=cfg.Genders.GetValueOrDefault(k,"自动性别");
-  Div();Gold("分类与标签");
+  Gold("分类与标签");
   Hint("自动识别   "+string.Join("  ",new[]{Str(c,"parts"),Str(c,"gender"),Str(c,"body"),Str(c,"sizes")})+"   ·   模型有共用，下面可手动修正。");
   if(MenuChoice("correctPart",ref a,new[]{"自动部位"}.Concat(parts.Skip(1)).ToArray(),142*u)){
    if(a=="自动部位")cfg.Parts.Remove(k);else cfg.Parts[k]=a;

@@ -61,16 +61,18 @@ def candidates(mods,missing,q,report):
             if path.suffix.lower()!='.pmp' or not path.is_file() or library.linked(path) or path.stat().st_size>hub.LIMIT:
                 continue
             report('核对原包  '+path.name[:52])
-            with zipfile.ZipFile(path) as z:
-                entries=hub.entries(z)
-                meta=next(v for k,v in entries.items() if k=='meta.json' or k.endswith('/meta.json'))
-                m=hub.read(z.read(meta))
-                keys=identifiers.get(m.get('Identifier'),[])
-                if m.get('FileVersion') in (1,2,3):
-                    prefix='Star_'+bundle31.signature(path)[:12]+'_'
-                    keys=[row['folder'] for row in missing if row['folder'].startswith(prefix)]
-                for key in keys:
-                    hits[key].append(path)
+            with tempfile.TemporaryDirectory() as tmp:
+                real=bundle31.normal(path,Path(tmp),'',report)
+                with zipfile.ZipFile(real) as z:
+                    entries=hub.entries(z)
+                    meta=next(v for k,v in entries.items() if k=='meta.json' or k.endswith('/meta.json'))
+                    m=hub.read(z.read(meta))
+                    keys=identifiers.get(m.get('Identifier'),[])
+                    if m.get('FileVersion') in (1,2,3):
+                        prefix='Star_'+bundle31.signature(real)[:12]+'_'
+                        keys=[row['folder'] for row in missing if row['folder'].startswith(prefix)]
+                    for key in keys:
+                        hits[key].append(path)
         except Exception:
             continue
     for row in missing:

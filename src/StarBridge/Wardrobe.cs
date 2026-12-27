@@ -30,10 +30,10 @@ public sealed partial class Plugin {
  bool WideButton(string id,string text,string icon,float width,bool primary=false,float height=40){
   var p=P();var s=Pt(width,height*u);
   bool hit=Hit(id,p,s,out var hover);
-  var fill=primary?gold:hover?active:panel;
-  if(primary&&hover)fill=Glass?Col(0x075bb5):Col(0xffe3ae);
+  var fill=primary?hover?mainOver:main:hover?active:panel;
   Paint(p,s,fill,(Glass?19:7)*u,!primary);
-  var tint=primary?(Glass?Vector4.One:Col(0x302216)):ink;
+  var tint=primary?onMain:ink;
+  if(icon==""){Label(p+s/2,text,tint,Math.Min(F,(width-14*u)/Math.Max(1,Measure(text)/F)),true,0,primary);return hit;}
   float px=Math.Min(F,(width-39*u)/Math.Max(1,Measure(text)/F));
   Icon(icon,p+Pt((width-Measure(text,px/F)-28*u)/2,s.Y/2-10*u),20*u,tint);
   Label(p+s/2+Pt(14*u,0),text,tint,px,true,0,primary);
@@ -41,39 +41,43 @@ public sealed partial class Plugin {
  }
  bool FindBox(string key,ref string txt,string hint,float width){
   var p=P();
-  ImGui.PushStyleVar(ImGuiStyleVar.FramePadding,Pt(12*u,11*u));
+  ImGui.PushStyleVar(ImGuiStyleVar.FramePadding,Pt(12*u,9*u));
   bool changed;
   try{
    ImGui.SetNextItemWidth(width);
-   changed=ImGui.InputTextWithHint("##"+key,"     "+hint,ref txt,165);
+   changed=ImGui.InputTextWithHint("##"+key,"       "+hint,ref txt,165);
   }finally{ImGui.PopStyleVar();}
-  if(txt.Length==0&&!ImGui.IsItemActive())Icon("Search",p+Pt(8*u,10*u),20*u,muted);
+  if(txt.Length==0&&!ImGui.IsItemActive())Icon("Search",p+Pt(11*u,8*u),18*u,muted);
   return changed;
  }
  void Mark(string k){if(!selection.Remove(k))selection.Add(k);if(filter=="已选")InvalidateOrder();}
  void DrawCheck(Vector2 pos,bool selected){
-  Paint(pos,Pt(23*u,23*u),selected?active:low,4*u);
-  if(selected)Icon("Check",pos+new Vector2(2*u),19*u,teal);
+  Rect(pos,Pt(22*u,22*u),selected?teal:new Vector4(low.X,low.Y,low.Z,.86f),6*u);
+  Border(pos,Pt(22*u,22*u),selected?teal:rim,6*u,1.2f);
+  if(selected)Icon("Check",pos+new Vector2(2*u),18*u,Glass?Vector4.One:Col(0x10151d));
  }
- int Remaining(string k)=>cards.GetValueOrDefault(k)?["left"]?.GetValue<int>()??0;
+ int Remaining(string k){
+  var card=cards.GetValueOrDefault(k);var counts=Arr(card,"pending");
+  return counts.Count==3?(cfg.Title?counts[0].GetValue<int>():0)+(cfg.Description?counts[1].GetValue<int>():0)+(cfg.Options?counts[2].GetValue<int>():0):card?["left"]?.GetValue<int>()??0;
+ }
  long InstalledAt(string k)=>cards.GetValueOrDefault(k)?["date"]?.GetValue<long>()??0;
  bool SearchMatch(string k,string txt){
   if(string.IsNullOrWhiteSpace(txt))return true;
   var c=cards.GetValueOrDefault(k);
   bool Has(string s)=>s!=null&&s.Contains(txt,StringComparison.OrdinalIgnoreCase);
-  return Has(Part(k))||Has(Gender(k))||Has(Str(c,"sizes"))||Has(k)||Has(list.GetValueOrDefault(k))||Has(Author(k))||Has(Tag(k))||Has(Str(c,"body"))||Has(Str(c,"cat"));
+  return Has(Part(k))||Has(Gender(k))||Has(Str(c,"sizes"))||Has(k)||Has(list.GetValueOrDefault(k))||Has(Author(k))||Has(Tag(k))||Has(Str(c,"body"))||Has(Str(c,"cat"))||Smart13(k,txt,c);
  }
  // Reuse completed searches while ImGui redraws the same page every frame.
  List<string> lastOrder;
  (string page,string term,string category,string order,int count,int selected) lastQuery;
- void InvalidateOrder()=>lastOrder=null;
+ void InvalidateOrder(){lastOrder=null;quickIds=null;homeKeys=null;roomKeys=null;}
  List<string> DisplayOrder(bool translating){
   string query=translating?trSearch:search;
   var criteria=(section,query,translating?"全部":filter,translating?"最近安装":sort,list.Count,filter=="已选"?selection.Count:0);
   if(lastOrder!=null&&criteria==lastQuery)return lastOrder;
   var items=list.Keys.Where(k=>{
    if(translating)return SearchMatch(k,query);
-   if(section=="我的收藏"&&!cfg.Favorites.Contains(k)||section=="关注作者"&&!cfg.Authors.Contains(Author(k)))return false;
+   if(section=="我的收藏"&&!cfg.Favorites.Contains(k))return false;
    var c=cards.GetValueOrDefault(k);
    bool ok=filter switch{"待译"=>Remaining(k)>0,"已选"=>selection.Contains(k),"已备份"=>Yes(c,"bk"),"全部"=>true,_=>filter==Str(c,"cat")};
    return ok&&SearchMatch(k,query)&&MatchesFilters(k,c);
@@ -81,54 +85,70 @@ public sealed partial class Plugin {
   lastQuery=criteria;
   return lastOrder=(criteria.Item4 switch{"名称排序"=>items.OrderBy(k=>list[k]),"作者排序"=>items.OrderBy(Author),_=>items.OrderByDescending(InstalledAt)}).ToList();
  }
+ float closetScroll;
+ string closetScope="";
  void Wardrobe(){
   var start=P();float w=W();
-  Caption(section);
-  int count=list.Count;
-  Label(start+Pt(128*u,5*u),count+" 个模组",muted,F*.93f,false,Math.Max(10,w-412*u));
-  At(start+Pt(w-270*u,0));
-  if(WideButton("batch",batch?"退出选择":"批量选择","ListChecks",130*u))batch=!batch;
-  Same();if(WideButton("install","安装模组","Plus",128*u,true))Navigate("下载中心");
-  At(start+Pt(0,55*u));
-  if(FindBox("find",ref search,"搜索模组、作者或标签",Math.Max(105*u,w-382*u)))page=0;
+  PageHead((HostOf(section)=="我的收藏"?cfg.Favorites.Count(list.ContainsKey):list.Count)+" 件");
+  At(start+Pt(w-262*u,0));
+  if(WideButton("batch",batch?"完成选择":"批量选择","ListChecks",122*u))batch=!batch;
+  At(start+Pt(w-130*u,0));if(WideButton("install","安装模组","Plus",130*u,true)){Navigate("下载中心");return;}
+  At(start+Pt(0,54*u));
+  int marks=ActiveFilters().Count();
+  float rest=(125+130+36*3+11*5)*u;
+  if(FindBox("find",ref search,"试试「龙娘能穿的黑色短裙」",Math.Max(105*u,w-rest)))page=0;
   Same();if(MenuChoice("cats",ref filter,categories,125*u))page=0;
   Same();if(MenuChoice("sort",ref sort,sorts,130*u))page=0;
-  Same();if(IconButton("grid","LayoutGrid","封面视图",38*u,cfg.Grid)){cfg.Grid=true;page=0;Save();}
-  Same();if(IconButton("list","List","列表视图",38*u,!cfg.Grid)){cfg.Grid=false;page=0;Save();}
-  Filters();QuickTags();
+  Same();if(IconButton("filter","ListFilter",expanded?"收起筛选":"按部位、体型、种族和标签筛选",36*u,expanded||marks>0))expanded=!expanded;
+  Same();if(IconButton("grid","LayoutGrid","封面视图",36*u,cfg.Grid)){cfg.Grid=true;Save();}
+  Same();if(IconButton("list","List","列表视图",36*u,!cfg.Grid)){cfg.Grid=false;Save();}
+  Filters();
   var keys=DisplayOrder(false);
-  bool grid=cfg.Grid;
-  int cols=grid?w>=772*u?3:2:1;
-  int limit=grid?2*cols:6;
-  page=Math.Clamp(page,0,Math.Max(0,(keys.Count-1)/limit));
-  var shown=keys.Skip(page*limit).Take(limit).ToArray();
   if(batch){
    BatchLabels();
-   if(B("本页全选"))selection.UnionWith(shown);
+   if(B("全选结果 ("+Math.Min(keys.Count,250)+")")){selection.UnionWith(keys.Take(250));if(keys.Count>250)message="每批最多 250 件，已勾选前 250 件";}
    Same();if(B("清空"))selection.Clear();
-   Same();if(Primary("汉化所选 ("+selection.Count+")")){trSearch="";Navigate("批量汉化");}
-   Same();if(B("存为搭配"))Navigate("搭配方案");
-   if(w>670*u){Same();if(B("导出"))Navigate(selection.Count>1?"合并模组":"导出与拆分");}
-  }else Gap(1);
-  if(shown.Length==0){
-   Gap(18*u);
-   Gold(!connected?"等待 Penumbra 连接":section=="我的收藏"?"这里暂时没有收藏的模组":section=="关注作者"?"在模组详情中关注作者，即可在这里找到作品。":"没有找到匹配的模组");
-   Hint("可以把 PMP、TTMP2、ZIP、RAR 或 7Z 文件拖入星匣。");
-   if(B("查看图文教程"))Navigate("新手教程");return;
+   Same();if(Primary("汉化所选 ("+selection.Count+")")){trSearch="";Navigate("批量汉化");return;}
+   Same();if(B("存为搭配")){Navigate("搭配方案");return;}
+   if(w>670*u){Same();if(B("导出")){if(selection.Count==1){Navigate("导出与拆分");return;}message="一次导出一件，请只勾选一个模组";}}
   }
-  var a=P();float gap=grid?17*u:7*u;
-  var cw=(w-(cols-1)*gap)/cols;
-  float ch=grid?Math.Clamp(cw*.50f+86*u,195*u,236*u):76*u;
-  if(grid&&!expanded&&!batch){
-   float room=ImGui.GetContentRegionAvail().Y-gap-(keys.Count>limit?59:38)*u;
-   ch=Math.Min(ch,Math.Max(176*u,room/2));
+  if(keys.Count==0){
+   var c=P()+Pt(w/2,92*u);
+   Star(c-Pt(0,34*u),15*u,muted);
+   bool searching=search!=""||marks>0;
+   Label(c+Pt(0,6*u),!connected?"等待 Penumbra 连接":searching?"没有找到匹配的模组":section=="我的收藏"?"还没有收藏":"衣柜还是空的",ink,F*1.1f,true,w);
+   Label(c+Pt(0,32*u),searching?"换个词，或清除筛选再试":section=="我的收藏"?"在衣柜封面右上角点星星，就会出现在这里":"把 PMP、TTMP2、ZIP、RAR 或 7Z 拖进窗口就能安装",muted,F*.9f,true,w);
+   At(c+Pt(-68*u,58*u));
+   if(WideButton("emptyGo",searching?"清除筛选":section=="我的衣柜"?"查看教程":"去衣柜看看","",136*u)){
+    if(searching){ResetFilters();filter="全部";search="";}else Navigate(section=="我的衣柜"?"新手教程":"我的衣柜");
+   }
+   return;
   }
-  for(int i=0;i<shown.Length;i++){
-   var key=shown[i];var p=a+Pt(i%cols*(cw+gap),i/cols*(ch+gap));
-   if(Card(key,p,Pt(cw,ch),grid))return;
-  }
-  if(keys.Count>limit)Pager("closet",ref page,keys.Count,limit);
-  else Hint(batch?"勾选会跨页保留。选好后点击「汉化所选」。":DropAvailable?"点击封面查看详情。将模组包拖入窗口即可导入。":"点击封面查看详情。拖放不可用时请用「安装模组」。");
+  // The toolbar stays put and only the cards scroll. Rows outside the view are skipped,
+  // so a wardrobe with thousands of mods costs the same as one screen.
+  bool grid=cfg.Grid;
+  string scope=section+filter+search+part+gender+figure+sizeFilter+race+stateFilter+tagFilter+sort+grid;
+  ImGui.BeginChild("cards31",Pt(w,Math.Max(180*u,ImGui.GetContentRegionAvail().Y-2)),false,ImGuiWindowFlags.NoBackground);
+  try{
+   if(scope!=closetScope){if(closetScope!="")closetScroll=0;closetScope=scope;ImGui.SetScrollY(closetScroll);}
+   else if(ImGui.IsWindowAppearing())ImGui.SetScrollY(closetScroll);
+   else closetScroll=ImGui.GetScrollY();
+   QuickTags();
+   float area=w-15*u,gap=grid?15*u:6*u;
+   int cols=grid?Math.Clamp((int)(area/(262*u)),1,6):1;
+   var cw=(area-(cols-1)*gap)/cols;float ch=grid?MathF.Round(cw*.62f+66*u):70*u;
+   var a=P();int lines=(keys.Count+cols-1)/cols;
+   float seen=ImGui.GetScrollY();
+   int from=Math.Max(0,(int)(seen/(ch+gap))),to=Math.Min(lines,(int)((seen+ImGui.GetWindowHeight())/(ch+gap))+1);
+   for(int i=from*cols;i<Math.Min(keys.Count,to*cols);i++)
+    if(Card(keys[i],a+Pt(i%cols*(cw+gap),i/cols*(ch+gap)),Pt(cw,ch),grid))return;
+   At(a+Pt(0,lines*(ch+gap)-gap));ImGui.Dummy(Vector2.One);
+  }finally{ImGui.EndChild();}
+ }
+ bool RoundButton(Vector2 c,string icon,bool hot,bool lit){
+  DL.AddCircleFilled(c,16*u,C(Col(0x0c0f14,hot?.94f:.74f)),28);
+  if(lit)Star(c,10*u,Col(0xb9d9ff));else Icon(icon,c-new Vector2(10*u),20*u,hot?Col(0xb9d9ff):Col(0xf4f7fb));
+  return hot;
  }
  bool Card(string k,Vector2 p,Vector2 s,bool grid){
   var c=cards.GetValueOrDefault(k);
@@ -139,36 +159,28 @@ public sealed partial class Plugin {
   var mouse=ImGui.GetMousePos()-p;
   var name=list[k];
   float r=(Glass?17:9)*u;
-  float info=grid?s.Y-86*u:0;
-  Paint(p,s,panel,r);
+  float info=grid?s.Y-66*u:0;
+  Paint(p,s,hover&&!grid?active:panel,r);
   if(grid)ImageBox(Str(c,"pic"),p+Vector2.One,Pt(s.X-2,info),r);
-  else ImageBox(Str(c,"pic"),p+Pt((batch?51:12)*u,9*u),Pt(97*u,s.Y-18*u),7*u);
-  var star=grid?Pt(s.X-30*u,29*u):Pt(s.X-151*u,s.Y/2);
-  var tint=fav?Col(0xffd073):Vector4.One;
-  if(!batch){
-   DL.AddCircleFilled(p+star,16*u,C(Col(0x161b25,.8f)),24);
-   Icon("Star",p+star-new Vector2(10*u),20*u,tint);
-   if(fav)DL.AddCircleFilled(p+star,4.5f*u,C(tint),8);
-  }else DrawCheck(p+Pt(14*u,grid?14*u:s.Y/2-11*u),mark);
-  var at=grid?Pt(15*u,info+15*u):Pt((batch?163:123)*u,13*u);
+  else ImageBox(Str(c,"pic"),p+Pt((batch?51:10)*u,8*u),Pt(88*u,s.Y-16*u),7*u);
+  var star=grid?Pt(s.X-26*u,26*u):Pt(s.X-128*u,s.Y/2);
+  var quick=grid?Pt(26*u,26*u):Pt(s.X-168*u,s.Y/2);
+  bool showQuick=!batch&&hover&&fitting==null&&Arr(c,"models").Count>0;
+  bool inQuick=showQuick&&Vector2.Distance(mouse,quick)<20*u,inStar=!batch&&hover&&Vector2.Distance(mouse,star)<20*u;
+  if(batch)DrawCheck(p+Pt(14*u,grid?14*u:s.Y/2-11*u),mark);
+  else if(hover||fav)RoundButton(p+star,"Star",inStar,fav);
+  if(showQuick)RoundButton(p+quick,"Shirt",inQuick,false);
+  var at=grid?Pt(14*u,info+12*u):Pt((batch?152:112)*u,12*u);
   string category=Str(c,"cat");
   string meta=string.Join("  ·  ",new[]{Author(k),Part(k)==""?category:Part(k),grid?"":Str(c,"body"),grid?"":Tag(k)}.Where(x=>!string.IsNullOrWhiteSpace(x)));
-  Label(p+at,name,ink,F*1.06f,false,s.X-at.X-(grid?12:180)*u,true);
-  Label(p+at+Pt(0,29*u),meta,muted,F*.87f,false,s.X-at.X-(grid?124:185)*u);
-  var toggle=grid?s-Pt(50*u,38*u):Pt(s.X-51*u,s.Y/2-10*u);
-  Label(p+toggle-Pt(55*u,-2*u),on==null?"未读取":on.Value?"已启用":"未启用",on==true?good:muted,F*.84f);
+  float room=s.X-at.X-(grid?14:200)*u;
+  Label(p+at,name,ink,F*1.06f,false,room,true);
+  Label(p+at+Pt(0,26*u),meta,muted,F*.87f,false,room-(grid?44*u:0));
+  var toggle=grid?s-Pt(48*u,31*u):Pt(s.X-51*u,s.Y/2-10*u);
   if(on.HasValue)ToggleDraw(p+toggle,on.Value);else Icon("CircleAlert",p+toggle+Pt(9*u,0),20*u,muted);
-  if(hover||mark&&batch)Border(p,s,mark&&batch?teal:gold,r,2*u);
-  var quick=Pt(34*u,29*u);
-  bool showQuick=grid&&!batch&&fitting==null&&Arr(c,"models").Count>0;
-  bool inQuick=showQuick&&Vector2.Distance(mouse,quick)<22*u;
-  if(showQuick){
-   DL.AddCircleFilled(p+quick,16*u,C(Col(0x161b25,.85f)),24);
-   Icon("Shirt",p+quick-new Vector2(11*u),22*u,inQuick?gold:Vector4.One);
-  }
-  bool inStar=!batch&&Vector2.Distance(mouse,star)<=22*u;
-  bool inToggle=!batch&&mouse.X>=toggle.X-58*u&&Math.Abs(mouse.Y-toggle.Y-10*u)<17*u;
-  if(hover)ImGui.SetTooltip(inQuick?"快速试穿 · 每个部位取首个候选":inStar?fav?"取消收藏":"收藏":inToggle?on.HasValue?"切换当前合集的启用状态":"请检查 Penumbra 合集":name+"   ·   "+(batch?"点击勾选":"查看详情"));
+  if(mark&&batch)Border(p,s,teal,r,2*u);else if(hover)Border(p,s,rim,r,1.5f*u);
+  bool inToggle=!batch&&mouse.X>=toggle.X-8*u&&Math.Abs(mouse.Y-toggle.Y-10*u)<16*u;
+  if(hover)ImGui.SetTooltip(inQuick?"快速试穿 · 每个部位取首个候选":inStar?fav?"取消收藏":"收藏":inToggle?on.HasValue?on.Value?"已启用，点击停用":"未启用，点击启用":"请检查 Penumbra 合集":name+"\n"+(batch?"点击勾选":"点击查看详情，右键加标签"));
   if(!clicked)return false;
   if(batch)Mark(k);
   else if(inQuick){RequestFit(k);return true;}
@@ -182,31 +194,41 @@ public sealed partial class Plugin {
   var first=src?.FirstOrDefault().Key??"";
   return first.StartsWith("dance:")?"更换舞蹈":first.StartsWith("h")&&!first.Contains(':')?"更换发型":"更换装备";
  }
+ int detailTab=-1;
+ string detailFor="";
  void Details(){
   string k=focus;
-  if(B("返回"+(lastPage is "我的衣柜" or "我的收藏" or "关注作者"?lastPage:"我的衣柜"))){
-   if(lastPage is "我的衣柜" or "我的收藏" or "关注作者")section=lastPage;else Navigate("我的衣柜");
+  if(B("返回"+(lastPage is "我的衣柜" or "我的收藏"?lastPage:"我的衣柜"))){
+   if(lastPage is "我的衣柜" or "我的收藏")section=lastPage;else Navigate("我的衣柜");
    return;
   }
   if(k==""||!list.ContainsKey(k)){Hint("模组已更新，请重新选择。");return;}
   Same();if(B("在 Penumbra 中查看"))Jump(k);
   Same();if(B("打开模组文件夹"))OpenDir(Path.Combine(path,k));
   Gap(2);
+  try{LoadModSettings(k);ReadModSettings(k);}
+  catch(Exception e){setLive=false;setError="读不到这个模组的设置  "+Brief(e.Message,80);}
   var origin=P();float width=W();
-  var size=Pt(Math.Clamp(width*.431f,224*u,418*u),226*u);
+  var size=Pt(Math.Clamp(width*.36f,216*u,372*u),0);size.Y=size.X/1.6f;
   bool clicked=Hit("cover",origin,size,out var hover);
   DropCover(k);
-  ImageBox(Str(detail,"pic"),origin,size,12*u,"Image",true);
+  ImageBox(Str(detail,"pic"),origin,size,12*u,"Image",true,note:false);
   Border(origin,size,hover?gold:edge,12*u,hover?2:1);
-  var foot=origin+Pt(1,size.Y-38*u);
-  Rect(foot,Pt(size.X-2,37*u),Col(0x101b29,.84f),7*u);
-  Label(foot+Pt(size.X/2,18*u),DropAvailable?"拖入图片或点击更换封面":"点击设置封面",Vector4.One,F*.92f,true,size.X-12*u);
-  if(clicked){
+  bool bare=Str(detail,"pic")=="";
+  if(hover||bare){
+   var foot=origin+Pt(1,size.Y-34*u);
+   if(!bare)Rect(foot,Pt(size.X-2,33*u),Col(0x101b29,.84f),7*u);
+   Label(foot+Pt(size.X/2,16*u),bare?"还没有封面":"点击换图，也可以拖图片进来",bare?muted:Vector4.One,F*.92f,true,size.X-12*u);
+  }
+  float half=(size.X-9*u)/2;
+  At(origin+Pt(0,size.Y+10*u));if(WideButton("capture","截图做封面","Image",half,bare,38)){BeginPhoto(k);return;}
+  At(origin+Pt(half+9*u,size.Y+10*u));bool choose=WideButton("choosePic","选图片","FolderOpen",half,false,38);
+  if(clicked||choose){
    var root=path;
    ChooseFile("设置个人封面",f=>{if(root==path&&list.ContainsKey(k)&&!Busy)Run("cover",new JsonObject{{"file",f}},new[]{k});else message="当前状态已变化，请重新选择封面";},".png,.jpg,.jpeg,.webp");
   }
-  var x=origin+Pt(size.X+21*u,0);
-  At(x);ImGui.BeginGroup();
+  float bottom=origin.Y+size.Y+48*u;
+  At(origin+Pt(size.X+22*u,0));ImGui.BeginGroup();
   try{
    var c=cards.GetValueOrDefault(k);
    var title=Str(detail,"title",list[k]);
@@ -214,28 +236,45 @@ public sealed partial class Plugin {
    if(ImGui.IsItemHovered())ImGui.SetTooltip(title);
    string author=Author(k);
    Hint(string.Join("   ·   ",new[]{author,Str(c,"cat"),Str(c,"v")}.Where(q=>q!="")));
-   if(B(cfg.Favorites.Contains(k)?"取消收藏":"收藏"))FlipFav(k);
-   if(author!=""&&author!="未知作者"){
-    Same();if(B(cfg.Authors.Contains(author)?"取消关注":"关注作者")){
-     if(!cfg.Authors.Remove(author))cfg.Authors.Add(author);Save();
-    }
+   Hint(Part(k)+"   "+Gender(k)+"   "+Tag(k));
+   if(setLive){
+    var p=P();string word=setOn?"已启用":"未启用";
+    if(Hit("modOn",p,Pt(54*u+Measure(word),30*u),out var over))EnableHere(k,!setOn);
+    ToggleDraw(p+Pt(0,5*u),setOn);Label(p+Pt(46*u,15*u-F/2),word,setOn?good:muted,F);
+    if(over)ImGui.SetTooltip((setOn?"点击停用":"点击启用")+"  ·  合集「"+setCollectionName+"」");
    }
-   var on=EnabledNow(k);
-   if(on.HasValue){Same();if(B(on.Value?"停用":"启用"))ToggleOne(k,!on.Value);}
    if(Primary("汉化此模组")){selection.Clear();selection.Add(k);trSearch="";Navigate("批量汉化");}
    if(detail["sources"] is JsonObject src&&src.Count>0){Same();if(B(ToolPage())){selection.Clear();selection.Add(k);Navigate(ToolPage());}}
-   Hint(Part(k)+"   "+Gender(k)+"   "+Tag(k));
+   Same();if(B(cfg.Favorites.Contains(k)?"取消收藏":"收藏"))FlipFav(k);
+   if(B("为什么没生效？")){ScanConflict(k);Navigate("冲突处理");return;}
+   if(ImGui.IsItemHovered())ImGui.SetTooltip("按角色实际合集检查穿戴、选项、缺失文件和覆盖关系");
+   Same();if(CheckNeeds(k))return;
+   if(author!=""&&author!="未知作者"){
+    Same();if(B("作者的其他模组")){Navigate("我的衣柜");search=author;return;}
+   }
   }finally{ImGui.EndGroup();}
-  At(Pt(origin.X,Math.Max(P().Y,origin.Y+size.Y+13*u)));
-  if(WideButton("capture","拍摄封面","Image",145*u,true))BeginPhoto(k);
-  Same();Hint("截取试穿画面并裁剪。仅更换星匣个人封面，保留作者原图。");
-  FitPanel(k);CorrectProfile(k);
+  At(Pt(origin.X,Math.Max(ImGui.GetItemRectMax().Y,bottom)+16*u));
+  int options=setGroups.Count,wear=Arr(detail,"wear").Count;
+  if(detailFor!=k){detailFor=k;detailTab=options>0||wear==0?0:1;}
+  string[] names={"模组设置"+(options>0?"  "+setRoots.Count(g=>Shown(g,false)):""),"试穿"+(wear>0?"  "+wear:""),"作者说明","分类与更多"};
+  for(int i=0;i<names.Length;i++){if(i>0)Same();if(Tab(names[i]+"##detail"+i,detailTab==i))detailTab=i;}
+  Gap(2);
+  switch(detailTab){
+   case 0:SettingsPanel(k);break;
+   case 1:FitPanel(k);if(wear==0&&fitNote==""&&Str(detail,"cat") is not ("服装" or "饰品"))Hint("这个模组没有可以试穿的装备。");break;
+   case 2:
+    if(Str(detail,"desc")!=""){Wrap(Str(detail,"desc"));Hover13(Str(detail,"desc"));}else Hint("作者没有写说明。");
+    Detail13(k);break;
+   default:MoreDetails(k);break;
+  }
+ }
+ void MoreDetails(string k){
+  CorrectProfile(k);
   Div();Gold("替换目标    ·    "+Str(detail,"total")+" 项资源");
   if(detail["sources"] is JsonObject sources&&sources.Count>0)Wrap(string.Join("  /  ",sources.Select(v=>v.Value?.ToString())));
   else Hint("未识别到可迁移的装备、舞蹈或发型。");
   var clashes=Arr(detail,"clashes");
   if(clashes.Count>0){Gold("以下模组也使用相同路径");Wrap(string.Join("  /  ",clashes.Select(v=>v.ToString())));}
-  if(Str(detail,"desc")!=""){Div();Gold("作者说明");Wrap(Str(detail,"desc"));}
   Div();SplitOptions();
  }
 }

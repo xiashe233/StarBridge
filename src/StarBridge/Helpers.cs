@@ -17,16 +17,28 @@ public sealed partial class Plugin {
  static void Div(){ImGui.Spacing();ImGui.Separator();ImGui.Spacing();}
  bool B(string label)=>ImGui.Button(label);
  bool Primary(string t){
-  ImGui.PushStyleColor(ImGuiCol.Button,gold);ImGui.PushStyleColor(ImGuiCol.Text,Glass?Vector4.One:Col(0x302216));
-  ImGui.PushStyleColor(ImGuiCol.ButtonHovered,Glass?Col(0x0659c0):Col(0xffe8b4));
-  ImGui.PushStyleColor(ImGuiCol.ButtonActive,Glass?Col(0x0750bf):Col(0xd2ab6b));
+  ImGui.PushStyleColor(ImGuiCol.Button,main);ImGui.PushStyleColor(ImGuiCol.Text,onMain);
+  ImGui.PushStyleColor(ImGuiCol.ButtonHovered,mainOver);
+  ImGui.PushStyleColor(ImGuiCol.ButtonActive,mainOver);
   try{return B(t);}finally{ImGui.PopStyleColor(4);}
  }
  static bool Edit(string id,ref string value,float len=0,int max=1024,bool masked=false){
   ImGui.SetNextItemWidth(len<=0?-1:len);
   return ImGui.InputText("##"+id,ref value,max,masked?ImGuiInputTextFlags.Password:ImGuiInputTextFlags.None);
  }
- static bool Check(string n,ref bool b)=>ImGui.Checkbox(n,ref b);
+ bool Check(string n,ref bool b){
+  int cut=n.IndexOf("##");string text=cut<0?n:n[..cut];
+  float h=ImGui.GetFrameHeight(),box=19*u;var p=P();
+  bool click=ImGui.InvisibleButton("check/"+n,Pt(box+(text==""?2*u:Measure(text)+13*u),h));
+  bool over=ImGui.IsItemHovered();if(click)b=!b;
+  var a=p+Pt(1,(h-box)/2);
+  // Read the style alpha so a disabled box fades together with the native widgets.
+  float fade=ImGui.GetStyle().Alpha;Vector4 Dim(Vector4 c)=>new(c.X,c.Y,c.Z,c.W*fade);
+  Rect(a,new Vector2(box),Dim(b?teal:low),6*u);Border(a,new Vector2(box),Dim(b?teal:over?gold:edge),6*u,1.2f);
+  if(b){var t=Dim(Glass?Vector4.One:Col(0x10151d));Line(a+Pt(4.5f*u,9.8f*u),a+Pt(8*u,13.4f*u),t,2*u);Line(a+Pt(8*u,13.4f*u),a+Pt(14.6f*u,5.8f*u),t,2*u);}
+  if(text!="")Label(p+Pt(box+9*u,(h-F)/2),text,Dim(ink),F);
+  return click;
+ }
  void Picture(string f,float max){
   if(string.IsNullOrWhiteSpace(f)||textures==null)return;
   try{
@@ -54,6 +66,7 @@ public sealed partial class Plugin {
  }
  bool Pager(string id,ref int n,int count,int size){
   n=Math.Clamp(n,0,Math.Max(0,(count-1)/size));
+  if(count<=size)return false;
   ImGui.PushID(id);
   bool change=false;
   if(Mini("上一页")&&n>0){n--;change=true;}
@@ -67,28 +80,18 @@ public sealed partial class Plugin {
   if(Edit(n,ref s,W()-92*u))update(s);
   Same();if(B("浏览##"+n))Choose(n,v=>{update(v);Save();},s);
  }
- void History(){
-  Gold("任务队列  ·  "+queue.Count);
-  if(Busy)Wrap(progress);
-  if(review!=null)Wrap("等待确认   "+Path.GetFileName(Str(review,"file")));
-  foreach(var k in queue.Take(10))Wrap("等待处理   "+(k.EndsWith("meta.json")?Path.GetFileName(Path.GetDirectoryName(k)):Path.GetFileName(k)));
-  if(queue.Count>0&&B("跳过队列中的下一项"))SkipNextDownload();
-  Div();
-  if(section=="撤销安装"){
-  Wrap("保留最近 100 条。仅能撤销本次插件运行中直接安装并登记的模组。");
-  if(undo.Count>0){
-   Gold("撤销安装   ·   先备份，再确认移除");
-   foreach(var kv in undo.Reverse().ToList()){
-    if(!list.TryGetValue(kv.Key,out var name))continue;
-    if(Mini("备份并撤销##"+kv.Key))Run("undo",new JsonObject{{"marker",kv.Value}},new[]{kv.Key});
-    Same();Wrap(name);
-   }
+ void UndoPage(){
+  Hint("把这次打开游戏后装的模组撤掉。会先打包一份备份，再从 Penumbra 移除。");
+  var able=undo.Reverse().Where(kv=>list.ContainsKey(kv.Key)).ToList();
+  if(able.Count==0)Wrap("这次还没有可以撤销的安装。更早装的模组请到「空间清理」移入回收站。");
+  foreach(var kv in able){
+   if(Mini("撤销安装##"+kv.Key))Run("undo",new JsonObject{{"marker",kv.Value}},new[]{kv.Key});
+   Same();Wrap(list[kv.Key]);
   }
-  if(undoFile.Length>0&&B("将恢复包填入下载中心")){file=undoFile;pass="";Navigate("下载中心");}
-  if(Directory.Exists(Path.Combine(data,"撤销备份"))&&B("打开恢复包目录"))OpenDir(Path.Combine(data,"撤销备份"));
-  return;}
-  ReceiptHistory();
-  if(B("最近安装的星匣模组")){Navigate("我的衣柜");search="Star_";}
-  foreach(var row in cfg.History){Div();Wrap(row);}
+  if(undoFile.Length>0||Directory.Exists(Path.Combine(data,"撤销备份"))){
+   Div();
+   if(undoFile.Length>0){if(B("重新装回刚撤销的模组")){file=undoFile;pass="";Navigate("下载中心");}Same();}
+   if(Directory.Exists(Path.Combine(data,"撤销备份"))&&B("打开备份文件夹"))OpenDir(Path.Combine(data,"撤销备份"));
+  }
  }
 }
