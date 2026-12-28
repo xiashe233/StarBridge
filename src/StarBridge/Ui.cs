@@ -256,7 +256,7 @@ public sealed partial class Plugin{
   if(disposed)return;
   try{dialogs?.Draw();}catch(Exception e){message=e.Message;dialogs=null;}
   if(cfg.QuickKey&&shot==null&&!ImGui.GetIO().WantTextInput&&ImGui.GetIO().KeyCtrl&&ImGui.GetIO().KeyShift&&ImGui.IsKeyPressed(ImGuiKey.Q,false))OpenQuick();
-  if(!quickOpen&&!opened&&activeReceipt==null&&(fit==null||fitShut)&&!saveOpen&&shot==null)return;
+  if(!quickOpen&&!opened&&activeReceipt==null&&(fit==null||fitShut)&&!saveOpen&&askShot==""&&shot==null)return;
   Style();
   try{
    if(shot!=null){CameraWindow();return;}
@@ -264,6 +264,7 @@ public sealed partial class Plugin{
    if(quickOpen)QuickWindow();
    if(fit!=null&&!fitShut)FittingWindow();
    if(saveOpen)SaveWindow();
+   if(askShot!="")ShotAskWindow();
    if(activeReceipt!=null)DrawReceipt();
   }catch(Exception ex){message=ex.Message;Fault(ex.Message);log.Error(ex,"星匣界面");}
   finally{Unstyle();}

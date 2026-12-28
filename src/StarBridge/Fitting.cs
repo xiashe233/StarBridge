@@ -122,6 +122,7 @@ public sealed partial class Plugin {
   Gold("试穿与重绘");
   Gold(glamourStatus==""?"正在检测 Glamourer":glamourStatus);
   if(Switch("试穿时清除原来的染色",ref cfg.WipeDye))Save();
+  if(Switch("收藏单件时自动穿上并拍照",ref cfg.PickShot))SetAutoShot(cfg.PickShot);
   if(Switch("切换模组后自动重绘自己",ref cfg.AutoRedraw))Save();
   if(Switch("隐藏游戏界面或进入拍照模式时，星匣仍然显示",ref cfg.StayVisible))Save();
   Hint("试穿和换装只通过 Glamourer 改外观，不会开关模组，也不改捏脸和发型。");

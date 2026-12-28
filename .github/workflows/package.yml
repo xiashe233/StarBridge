@@ -2,6 +2,7 @@ name: 打测试包
 on:
   push:
     branches: ['claude/**']
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,3 +61,31 @@ jobs:
           name: StarBridge-1.4-测试包
           path: build/dist/StarBridge
           retention-days: 30
+  # Only a version tag publishes. The zip is the one built and checked above.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: StarBridge-1.4-测试包
+          path: out
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          test "$(python3 -c "import json;print('v'+json.load(open('out/StarBridge.json',encoding='utf-8-sig'))['AssemblyVersion'])")" = "$GITHUB_REF_NAME"
+          python3 -c "
+          import zipfile,pathlib
+          root=pathlib.Path('out')
+          with zipfile.ZipFile('StarBridge.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for f in sorted(root.rglob('*')):
+                  if f.is_file(): z.write(f,f.relative_to(root).as_posix())
+          "
+          sha256sum StarBridge.zip
+          gh release create "$GITHUB_REF_NAME" StarBridge.zip --title "星匣 StarBridge ${GITHUB_REF_NAME#v} 正式版" --notes-file .github/release-notes.md --verify-tag

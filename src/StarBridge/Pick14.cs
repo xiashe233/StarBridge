@@ -33,7 +33,7 @@ public sealed partial class Plugin {
   if(cfg.PickDye){
    try{pick=WithDye(pick);}catch{extra="。没穿着它，所以没记染色";}
   }
-  cfg.Picks.Add(pick);Save();message="已收进我的精选  "+partNames[slot]+extra;
+  cfg.Picks.Add(pick);Save();message="已收进我的精选  "+partNames[slot]+extra;AfterPick(pick.Id);
  }
  // From the fitting window, where only the worn item is known.
  void FlipWorn(string mod,Piece piece){
@@ -70,7 +70,7 @@ public sealed partial class Plugin {
   if(readback==null||textures==null||Busy)throw new Exception("截图暂不可用，等当前任务结束再拍");
   var p=cfg.Picks.First(x=>x.Id==id);
   if(!PickWorn(p,ReadEquipment()))WearPick(p);
-  EnsureConnection();EndPhoto();shot=NewShot();shot.Pick=id;shot.Key="";shot.Title=PickTitle(p);
+  EnsureConnection();EndPhoto();shot=NewShot();shot.Pick=id;shot.Slot=p.Slot;shot.Auto=true;shot.Key="";shot.Title=PickTitle(p);
  }
  bool PickWorn(Pick p,Dictionary<byte,Piece> gear){
   if(gear==null||!gear.TryGetValue(p.Slot,out var on)||on.Id!=p.Item)return false;
@@ -92,6 +92,7 @@ public sealed partial class Plugin {
  }
  void PicksPage(){
   Hint("点一件就穿上，别的部位不动，可以随便搭。右上角的按钮可以拍照和改名。");
+  if(Check("收藏时自动拍照",ref cfg.PickShot))SetAutoShot(cfg.PickShot);
   PickKinds("picks");
   if(cfg.Picks.Count>6)FindBox("pickFind",ref pickQuery,"搜索名称、标签或模组",W());else pickQuery="";
   if(OffHint()||RivalHint())return;

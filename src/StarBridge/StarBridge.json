@@ -5,8 +5,8 @@
   "AssemblyVersion": "1.4.0.0",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
-  "Description": "1.4 测试版。输入 /star 打开星匣，/star help 查看图文教程，/star quick 打开快捷衣柜，/star sync 补登记。需要 Penumbra，试穿和换装另需 Glamourer。请完整保留 StarCore 和 Icons.png，只启用一个星匣版本。首次使用可下载独立离线模型、选择 API 或仅安装。请先自行备份重要文件。",
-  "Punchline": "模组设置、一键换装、试衣间和智能汉化，在游戏里安装、汉化和管理 Penumbra 模组。",
+  "Description": "1.4 正式版。输入 /star 打开星匣，/star help 查看图文教程，/star quick 打开快捷衣柜，/star sync 补登记。需要 Penumbra，试穿和换装另需 Glamourer。请完整保留 StarCore 和 Icons.png，只启用一个星匣版本。首次使用可下载独立离线模型、选择 API 或仅安装。请先自行备份重要文件。",
+  "Punchline": "模组设置、一键换装、单件精选和智能汉化，在游戏里安装、汉化和管理 Penumbra 模组。",
   "Tags": ["Penumbra","Xaes","汉化","模组"],
   "LoadPriority": 0
 }

@@ -32,7 +32,7 @@ public sealed partial class Plugin {
   public Dictionary<string,DressSet> Dresses=new();
   public List<Pick> Picks=new();
   public bool Chosen32;
-  public bool AutoFind=true,KeepPack,AutoRedraw,WipeDye,PickDye;
+  public bool AutoFind=true,KeepPack,AutoRedraw,WipeDye,PickDye,PickShot,PickShotAsked;
   public string SearchDir="";
   public Dictionary<string,string> Parts=new(),Genders=new(),Rules=new(),Presets=new();
   public List<string> LabelNames=new(),RecentFits=new(),Repairs=new(),Pinned=new();
