@@ -13,7 +13,7 @@ public sealed partial class Plugin {
   Same();if(Mini("清空勾选"))selection.Clear();
   Wrap(selection.Count==0?"尚未选择模组":string.Join("  /  ",selection.Take(8).Select(x=>list.GetValueOrDefault(x,x)))+(selection.Count>8?" 等":""));Div();
  }
- void Inspect(string id,bool swap=false){roomQueue="";chooseTarget=swap;Run("detail",null,new[]{id});}
+ void Inspect(string id,bool swap=false){chooseTarget=swap;Run("detail",null,new[]{id});}
  string Author(string id)=>Str(cards.GetValueOrDefault(id),"a","");
  void FlipFav(string k){
   if(!cfg.Favorites.Remove(k))cfg.Favorites.Add(k);Save();
@@ -66,18 +66,12 @@ public sealed partial class Plugin {
   if(selection.Count==1&&B("拆分选项"))Inspect(selection.First());
  }
  void Looks(){
-  DressPage();Div();
-  if(B((showOldLooks?"收起":"展开")+"旧版搭配   ·   只切换模组和选项  ("+(cfg.Looks.Count+outfits.Count)+")"))showOldLooks=!showOldLooks;
+  DressPage();
+  // Presets from before 1.3 hold mod switches and no gear. Keep them reachable, but apart from outfits.
+  if(cfg.Looks.Count+outfits.Count==0)return;
+  Div();if(B((showOldLooks?"收起":"展开")+"旧版模组开关记录  ("+(cfg.Looks.Count+outfits.Count)+")"))showOldLooks=!showOldLooks;
   if(!showOldLooks)return;
-  Selected();Gold("新搭配   ·   仅保存编辑合集的模组选项");Edit("look",ref lookName,W()-90*u,80);Same();
-  if(B("保存")){
-   var name=lookName.Trim();var keys=selection.ToArray();var id=current;
-   if(name==""||keys.Length==0||keys.Length>250)throw new Exception("请填写名称并选择 1 到 250 个模组");
-   Ask("保存搭配 "+name+"？同名搭配会被替换。",()=>{
-    EnsureCollection(id);cfg.Looks[name]=keys.Select(x=>new Item(x,State(x).settings)).ToList();Save();message="搭配已保存";lookName="";
-   });
-  }
-  Div();Wrap("下方为旧式搭配，只切换当前编辑合集中的模组和选项。");
+  Hint("以前的版本留下的，只会改 Penumbra 编辑合集里的模组开关，和上面的搭配无关。");
   int i=0;
   void Look(string name,List<Item> items,bool desktop){
    ImGui.PushID(i++);

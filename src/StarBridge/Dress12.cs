@@ -7,23 +7,21 @@ using Newtonsoft.Json.Linq;
 
 namespace StarBridge;
 public sealed partial class Plugin {
- record DressSet(string Root,List<Item> Mods,Piece[] Gear,int Hair,string Race,string Cover);
- record DressChange(Guid Id,ulong Actor,Dictionary<string,ModState> Before,Dictionary<string,ModState> After,
-  Dictionary<byte,Piece> Gear,Dictionary<byte,Piece> Applied,int Hair,int NewHair,HashSet<string> Last);
- readonly Dictionary<Guid,HashSet<string>> lastDress=new();
+ // Mods, Hair and Race are only read from outfits saved by 1.3. They no longer take part in anything.
+ record DressSet(string Root,List<Item> Mods,Piece[] Gear,int Hair,string Race,string Cover,string Tags="",bool Dye=true);
+ record DressChange(ulong Actor,string Name,List<(Piece from,Piece to)> Moved);
  DressChange dressUndo;
- bool quickOpen,withHair;
+ bool quickOpen;
  int quickTab,quickPage,dressPage;
  long quickRefresh;
- string dressName="",quickQuery="",quickMessage="";
+ string quickQuery="",dressQuery="",dressTag="",editDress="",editName="",editTags="";
  string[] quickIds;
  (int,string) quickFilter;
  bool showOldLooks;
- ulong lastDressActor;
  string[] QuickIds(){
   if(quickIds!=null&&quickFilter==(quickTab,quickQuery))return quickIds;
   quickFilter=(quickTab,quickQuery);
-  return quickIds=quickTab==0?cfg.Dresses.Keys.Reverse().Where(n=>n.Contains(quickQuery,StringComparison.OrdinalIgnoreCase)).ToArray():
+  return quickIds=quickTab==0?cfg.Dresses.Reverse().Where(x=>DressMatch(x.Key,x.Value,quickQuery)).Select(x=>x.Key).ToArray():
      list.Keys.Where(k=>(quickTab!=2||cfg.Favorites.Contains(k))&&SearchMatch(k,quickQuery)).OrderByDescending(InstalledAt).ToArray();
  }
  static int ValueOf(JObject custom,string field){
@@ -38,17 +36,6 @@ public sealed partial class Plugin {
   int number=race switch{1=>clan==2?3:1,2=>5,3=>11,4=>7,5=>9,6=>13,7=>15,_=>17};
   return (number+gender).ToString("00")+"01";
  }
- int HairNumber()=>ValueOf(CurrentState()["Customize"] as JObject,"Hairstyle");
- void ChangeHair(int target){
-  var state=CurrentState();
-  if(target<1||target>255||state["Customize"] is not JObject c||c.GetValue("Hairstyle",StringComparison.OrdinalIgnoreCase) is not JObject hair||hair["Value"]==null)
-   throw new Exception("Glamourer 无法读取发型，建议取消记录发型");
-  // Start with live values. Turn off every other optional field and omit equipment via ApplyFlag.
-  foreach(var v in c.Properties())if(v.Value is JObject field&&field["Apply"]!=null)field["Apply"]=false;
-  hair["Value"]=target;hair["Apply"]=true;
-  int rc=pi.GetIpcSubscriber<object,int,uint,ulong,int>("Glamourer.ApplyState").InvokeFunc(state,0,0,5);
-  if(rc!=0||HairNumber()!=target)throw new Exception("发型未应用，请确认发型可用并检查 Glamourer");
- }
  static bool SameOptions(Dictionary<string,List<string>> a,Dictionary<string,List<string>> b)
   =>a.Count==b.Count&&a.All(p=>b.TryGetValue(p.Key,out var other)&&p.Value.ToHashSet().SetEquals(other));
  static bool SameMod(ModState a,ModState b)=>a.On==b.On&&a.Priority==b.Priority&&a.Inherited==b.Inherited&&SameOptions(a.Options,b.Options);
@@ -58,131 +45,100 @@ public sealed partial class Plugin {
    if(code is not (0 or 1))throw new Exception("模组选项已变化，请重新保存搭配 · "+name);
   }
  }
- void StoreDress(string name,string[] keys,bool hair,Guid id,ulong actor){
-  CheckActor(id,actor);Sync();
-  if(string.IsNullOrWhiteSpace(name)||keys.Length>250||keys.Any(k=>!list.ContainsKey(k)))throw new Exception("请填写名称并核对勾选，最多 250 个模组");
-  var gear=ReadEquipment().Values.ToArray();
-  string model=ActorModel();int style=hair?HairNumber():-1;
-  if(hair&&(model==""||style<1))throw new Exception("当前无法读取发型或种族，请关闭发型记录后再保存");
-  var mods=keys.Select(k=>new Item(k,Effective(id,k).Options)).ToList();
-  cfg.Dresses[name]=new(path,mods,gear,style,model,cfg.Dresses.GetValueOrDefault(name)?.Cover??"");
-  Remember13(name,cfg.Dresses[name]);match13=null;Save();dressName="";Notice("已保存 "+name+" · "+gear.Length+" 个外观部位 · "+mods.Count+" 个模组");
+ static bool DressMatch(string name,DressSet set,string q)=>q==""||name.Contains(q,StringComparison.OrdinalIgnoreCase)||(set.Tags??"").Contains(q,StringComparison.OrdinalIgnoreCase);
+ // Slots null means every slot. Reads what the character is shown wearing at this moment.
+ void StoreDress(string name,HashSet<byte> slots,bool dye,string tags){
+  SameActor();
+  var gear=ReadEquipment().Values.Where(p=>slots==null||slots.Contains(p.Slot)).Select(p=>dye?p:p with{First=0,Second=0}).ToArray();
+  if(gear.Length==0)throw new Exception("没读到要保存的部位");
+  var old=cfg.Dresses.GetValueOrDefault(name);
+  // Until a photo is taken, show the picture of something that was tried on.
+  string pic=old!=null?DressPic(old):fit==null||comparing?"":fit.Owners.OrderBy(x=>x.Key).Where(x=>slots==null||slots.Contains(x.Key)).Select(x=>Str(cards.GetValueOrDefault(x.Value),"pic")).FirstOrDefault(x=>x!="")??"";
+  tags=string.Join("，",ParseTags(tags));
+  cfg.Dresses[name]=new(path,new(),gear,-1,"",pic,tags==""?old?.Tags??"":tags,dye);
+  Remember13(name,cfg.Dresses[name]);Save();Notice("已保存 "+name+" · "+gear.Length+" 个部位"+(dye?"":" · 不含染色"));
  }
  void NeedIdleDress(){
-  if(Busy||shot!=null||fitting!=null||room!=null)throw new Exception("请先结束试穿、拍摄或当前任务");
+  if(Busy||shot!=null)throw new Exception("请等当前任务或拍摄结束");
  }
  void Dress(string name)=>ApplySet(name,cfg.Dresses[name]);
+ // Wears the saved slots and nothing else. No confirmation, and no need to end a trial first.
  void ApplySet(string name,DressSet d){
-  pendingRule=null;
-  NeedIdleDress();var c=ActorCollection();Sync();
-  var id=c.id;var actor=player.ContentId;
-  if(lastDressActor!=actor){lastDress.Clear();dressUndo=null;lastDressActor=actor;}
-  if(!string.Equals(d.Root,path,StringComparison.OrdinalIgnoreCase))throw new Exception("该搭配属于其他模组目录");
-  var currentGear=ReadEquipment();
-  if(d.Gear.Any(v=>!currentGear.ContainsKey(v.Slot)))throw new Exception("无法读取全部对应部位，请等待角色加载");
-  var beforeHair=d.Hair>0?HairNumber():-1;
-  if(d.Hair>0&&(beforeHair<=0||ActorModel()!=d.Race))throw new Exception("发型所属种族或性别不同，请另存不含发型的搭配");
-  var active=d.Mods.Select(m=>m.folder).ToHashSet();
-  var last=lastDress.GetValueOrDefault(id)??new HashSet<string>();
-  var keys=active.Union(last.Where(list.ContainsKey)).ToList();
-  var missing=active.Where(k=>!list.ContainsKey(k)).ToArray();
-  if(missing.Length>0)throw new Exception("搭配缺少 "+missing.Length+" 件，未切换 · "+missing[0]);
-  var before=keys.ToDictionary(k=>k,k=>Effective(id,k));
-  var changed=new Dictionary<string,ModState>();
-  var applied=new Dictionary<byte,Piece>();
-  var undoState=new DressChange(id,actor,before,changed,currentGear,applied,beforeHair,d.Hair,last);
-  try{
-   CheckActor(id,actor);
-   foreach(var k in keys){
-    var prior=before[k];var wish=d.Mods.FirstOrDefault(x=>x.folder==k);
-    if(wish==null&&!prior.On||wish!=null&&prior.On&&SameOptions(prior.Options,wish.settings))continue;
-    try{
-     SetActive(id,k,wish!=null);
-     if(wish!=null)Options12(id,k,wish.settings);
-    }finally{changed[k]=Effective(id,k);}
-    if(changed[k].On!=(wish!=null)||wish!=null&&wish.settings.Any(o=>!changed[k].Options.TryGetValue(o.Key,out var set)||!set.ToHashSet().SetEquals(o.Value)))throw new Exception("选项写入未确认 · "+k);
-   }
-   foreach(var piece in d.Gear){
-    if(currentGear[piece.Slot]==piece)continue;
-    Wear(piece);applied[piece.Slot]=piece;
-   }
-   if(beforeHair!=d.Hair)ChangeHair(d.Hair);
-   dressUndo=undoState;lastDress[id]=active;
-   Remember13(name,d);
-   if(cfg.Dresses.TryGetValue(name,out var saved)&&saved==d)cfg.LastSet[actor+"|"+id]=name;
-   Redraw(false,true);Notice("已换装 · "+name+"  /  "+c.name);
-  }catch(Exception e){
-   var errors=RollbackDress(undoState);
-   if(errors>0)dressUndo=undoState;
-   throw new Exception(e.Message+(errors==0?" · 已回退本次操作":" · 部分回退失败，请检查角色及合集"));
-  }
- }
- int RollbackDress(DressChange record){
-  CheckActor(record.Id,record.Actor);var now=ReadEquipment();int errors=0;
-  if(record.NewHair>0&&record.Hair!=record.NewHair)try{if(HairNumber()==record.NewHair)ChangeHair(record.Hair);}catch{errors++;}
-  foreach(var (slot,p) in record.Applied)try{
-   if(!now.TryGetValue(slot,out var cur)){errors++;continue;}
-   if(cur==p)Wear(record.Gear[slot]);
-  }catch{errors++;}
-  foreach(var (k,after) in record.After.Reverse()){
-   try{
-    var old=record.Before[k];
-    if(!SameMod(Effective(record.Id,k),after))continue;
-    if(old.Inherited)Inherit(record.Id,k);
-    else{SetActive(record.Id,k,old.On);Options12(record.Id,k,old.Options);}
-   }catch{errors++;}
-  }
-  lastDress[record.Id]=record.Last;
-  Redraw(false,true);return errors;
+  pendingRule=null;SameActor();
+  var now=ReadEquipment();
+  var moved=WearAll((d.Gear??Array.Empty<Piece>()).Where(p=>partNames.ContainsKey(p.Slot)).Select(p=>d.Dye||!now.TryGetValue(p.Slot,out var cur)?p:p with{First=cur.First,Second=cur.Second}).ToArray(),now);
+  // The old trial record would put back gear from before this outfit, so it goes.
+  DropFit();
+  if(moved.Count>0)dressUndo=new(player.ContentId,name,moved);
+  if(cfg.Dresses.TryGetValue(name,out var saved)&&saved==d)cfg.LastSet[player.ContentId.ToString()]=name;
+  if(moved.Count==0){Save();message="已经穿着 "+name;return;}
+  Remember13(name,d);Notice("已换装 · "+name,false);
  }
  void UndoDress(){
-  NeedIdleDress();if(dressUndo==null)return;
-  if(RollbackDress(dressUndo)>0)throw new Exception("部分还原未完成，请检查角色与合集后重试");
-  dressUndo=null;Notice("已撤销换装，手动改过的部位和选项已保留");
+  SameActor();var last=dressUndo;if(last==null)return;
+  if(last.Actor!=player.ContentId){dressUndo=null;throw new Exception("角色已切换，不能撤销");}
+  // Things tried on top of the outfit come off first.
+  if(fit!=null)RestoreFit();
+  var now=ReadEquipment();
+  WearAll(last.Moved.Where(m=>now.TryGetValue(m.to.Slot,out var cur)&&cur==m.to).Select(m=>m.from),now);
+  dressUndo=null;Notice("已撤销换装，手动换过的部位没有动",false);
  }
  void BeginLookPhoto(string name){
   if(readback==null||textures==null||Busy)throw new Exception("截图暂不可用");
   EnsureConnection();EndPhoto();shot=NewShot();shot.Look=name;shot.Key="";shot.Title=name;
  }
- string DressPic(DressSet d)=>File.Exists(d.Cover)?d.Cover:d.Mods.Select(m=>Str(cards.GetValueOrDefault(m.folder),"pic")).FirstOrDefault(s=>s!="")??"";
+ string DressPic(DressSet d)=>File.Exists(d.Cover)?d.Cover:(d.Mods??new()).Select(m=>Str(cards.GetValueOrDefault(m.folder),"pic")).FirstOrDefault(s=>s!="")??"";
+ void RenameDress(string old,string name,string tags){
+  if(name=="")throw new Exception("名称不能为空");
+  if(name!=old&&cfg.Dresses.ContainsKey(name))throw new Exception("已经有叫「"+name+"」的搭配");
+  // Rebuild so the outfit keeps its place in the list.
+  cfg.Dresses=cfg.Dresses.ToDictionary(x=>x.Key==old?name:x.Key,x=>x.Key==old?x.Value with{Tags=string.Join("，",ParseTags(tags))}:x.Value);
+  for(int i=0;i<cfg.AutoRules.Count;i++)if(cfg.AutoRules[i].Name==old&&cfg.AutoRules[i].Kind!="登录恢复上套")cfg.AutoRules[i]=cfg.AutoRules[i] with{Name=name};
+  foreach(var key in cfg.LastSet.Where(x=>x.Value==old).Select(x=>x.Key).ToArray())cfg.LastSet[key]=name;
+  editDress="";Save();
+ }
  void DressPage(){
-  MatchPanel();if(probe13!=null)return;
-  if(room!=null&&B("返回试衣间"))Navigate("试衣间");
-  Gold("一键换装    ·    记录角色当前外观与勾选的模组");
-  Hint("在衣柜勾选要一起启用的模组，可只保存装备与双染。调整角色实际合集，共用合集的角色也会受影响。切换时会关闭本次登录上一套独有的模组。");
-  Hint(selection.Count==0?"未勾选模组，将只记录角色外观。":"已选   "+string.Join(" / ",selection.Take(5).Select(k=>Brief(list.GetValueOrDefault(k,k),15)))+(selection.Count>5?" 等":""));
-  if(B("从衣柜选模组  ("+selection.Count+")")){Navigate("我的衣柜");batch=true;}
-  if(selection.Count>0){Same();if(B("清空已选"))selection.Clear();}
+  if(Primary("保存当前搭配"))OpenSave();
   Same();if(B("快捷衣柜"))OpenQuick();
   if(dressUndo!=null){Same();if(B("撤销换装"))UndoDress();}
-  ImGui.SetNextItemWidth(Math.Max(W()-330*u,180*u));ImGui.InputTextWithHint("##dress12","搭配名称，例如 周末散步",ref dressName,60);
-  Same();Check("含发型",ref withHair);Same();
-  if(Primary("保存当前穿搭")){
-   if(comparing)throw new Exception("请先回到试穿效果再保存");
-   var who=ActorCollection();var actor=player.ContentId;var name=dressName.Trim();var keys=selection.ToArray();bool hair=withHair;
-   if(name=="")throw new Exception("请先为搭配起名");
-   Ask("从角色合集「"+who.name+"」保存 "+keys.Length+" 个勾选模组及角色装备、染色"+(hair?"、发型":"")+" 到「"+name+"」？同名记录会替换。",()=>StoreDress(name,keys,hair,who.id,actor));
+  Hint("点封面就换上，只换保存过的部位。模组开关、发型和捏脸都不会动。");
+  if(cfg.Dresses.Count==0){Hint("还没有搭配。穿好衣服，点「保存当前搭配」。");return;}
+  if(cfg.Dresses.Count>5&&FindBox("dressFind",ref dressQuery,"搜索名称或标签",W()))dressPage=0;
+  var labels=cfg.Dresses.Values.SelectMany(x=>ParseTags(x.Tags??"")).Distinct().Take(12).ToArray();
+  if(!labels.Contains(dressTag))dressTag="";
+  for(int i=0;i<labels.Length;i++){
+   if(i==0){if(Tab("全部##dressTag",dressTag=="")){dressTag="";dressPage=0;}}
+   Same();if(ImGui.GetContentRegionAvail().X<Measure(labels[i])+40*u)ImGui.NewLine();
+   if(Tab(labels[i]+"##dressTag",dressTag==labels[i])){dressTag=labels[i];dressPage=0;}
   }
-  if(cfg.Dresses.Count==0){Hint("输入搭配名称，保存后可单独拍摄穿搭封面。");return;}
-  if(cfg.Dresses.Count>5)Pager("dress12",ref dressPage,cfg.Dresses.Count,5);else dressPage=0;
-  foreach(var (name,set) in cfg.Dresses.Reverse().Skip(5*dressPage).Take(5)){
+  var shown=cfg.Dresses.Reverse().Where(x=>DressMatch(x.Key,x.Value,cfg.Dresses.Count>5?dressQuery:"")&&(dressTag==""||ParseTags(x.Value.Tags??"").Contains(dressTag))).ToArray();
+  if(shown.Length==0){Hint("没有找到。");return;}
+  if(shown.Length>5)Pager("dress12",ref dressPage,shown.Length,5);else dressPage=0;
+  foreach(var (name,set) in shown.Skip(5*dressPage).Take(5)){
    ImGui.PushID(name);
    try{
-    Div();var pos=P();float width=W();
+    Div();var pos=P();
     var size=Pt(112*u,73*u);bool click=Hit("cover",pos,size,out bool over);
     ImageBox(DressPic(set),pos,size,9*u);
     if(over)ImGui.SetTooltip("点击换装");
-    At(pos+Pt(126*u,0));Gold(Brief(name,19)+"  ·  "+set.Mods.Count+" 个模组"+(set.Hair>0?"  ·  发型":""));
+    string what=set.Gear?.Length>=partNames.Count?"整套":string.Join(" ",(set.Gear??Array.Empty<Piece>()).Select(p=>partNames.GetValueOrDefault(p.Slot,"")));
+    At(pos+Pt(126*u,0));Gold(Brief(name,19)+"  ·  "+Brief(what,30)+(set.Dye?"":"  ·  不含染色")+(string.IsNullOrEmpty(set.Tags)?"":"  ·  "+Brief(set.Tags,20)));
     At(pos+Pt(126*u,33*u));
-    if(Primary("一键换装")||click)Dress(name);
+    if(Primary("换上")||click){Dress(name);return;}
     Same();if(B("拍封面"))BeginLookPhoto(name);
-    Same();if(B("删除"))Ask("删除搭配 "+name+"？原模组保留。",()=>{cfg.Dresses.Remove(name);Save();},"删除");
+    Same();if(B("改名和标签")){editDress=editDress==name?"":name;editName=name;editTags=set.Tags??"";}
+    Same();if(B("删除"))Ask("删除搭配 "+name+"？模组不受影响。",()=>{cfg.Dresses.Remove(name);Save();},"删除");
     At(pos+Pt(0,83*u));
+    if(editDress==name){
+     ImGui.SetNextItemWidth(190*u);ImGui.InputTextWithHint("##editName","名称",ref editName,60);
+     Same();ImGui.SetNextItemWidth(Math.Max(120*u,W()-90*u));ImGui.InputTextWithHint("##editTags","标签，用逗号隔开",ref editTags,120);
+     Same();if(B("保存")){RenameDress(name,editName.Trim(),editTags);return;}
+    }
    }finally{ImGui.PopID();}
   }
  }
  void OpenQuick(){
-  quickIds=null;quickOpen=!quickOpen;quickPage=0;quickRefresh=0;quickMessage="";
+  quickIds=null;quickOpen=!quickOpen;quickPage=0;quickRefresh=0;
   if(quickOpen){quickTab=cfg.Dresses.Count==0?1:0;quickQuery="";}
  }
  void QuickSettings(){
@@ -191,7 +147,7 @@ public sealed partial class Plugin {
   Same();if(B("管理搭配"))Navigate("搭配方案");
   Hint("聊天栏输入 /star quick 即可独立打开或关闭，也可把指令放进游戏宏。");
   if(Switch("启用 Ctrl + Shift + Q 快捷键",ref cfg.QuickKey))Save();
-  Hint("在「搭配方案」保存角色装备和模组选项，点搭配封面即可换装。试穿时请先恢复或保留，之后再切换整套。");
+  Hint("点搭配封面整套换上，点衣服封面只穿那一件。可以接着试，不用先退出。");
  }
  void QuickWindow(){
   var view=ImGui.GetMainViewport().WorkSize;
@@ -201,21 +157,24 @@ public sealed partial class Plugin {
   bool visible=ImGui.Begin("星匣   ·   快捷衣柜###starQuick12",ref quickOpen,ImGuiWindowFlags.NoCollapse);
   try{
    if(!visible)return;
-   if(!connected){Wrap("请先连接 Penumbra");return;}
-   if(Environment.TickCount64>=quickRefresh){quickRefresh=Environment.TickCount64+5000;Sync();try{quickMessage="角色合集   ·   "+ActorCollection().name;}catch{quickMessage="请登录角色后换装";}}
-   Hint(quickMessage);
+   if(connected&&Environment.TickCount64>=quickRefresh){quickRefresh=Environment.TickCount64+5000;Sync();}
    for(int i=0;i<3;i++){
     if(i>0)Same();
     if(Tab(new[]{"搭配","衣柜","收藏"}[i],quickTab==i)){quickTab=i;quickPage=0;}
    }
    Same();if(Mini("重绘"))Redraw(false);
    if(FindBox("quick12",ref quickQuery,"搜索名称或标签",W()))quickPage=0;
-   ImGui.BeginDisabled(Busy||confirm!=null);
+   ImGui.BeginDisabled(confirm!=null);
    try{
     if(quickTab==0){
-     if(B("新建搭配")){Show();Navigate("搭配方案");}
+     if(Primary("保存当前搭配"))OpenSave();
      if(dressUndo!=null){Same();if(B("撤销换装"))UndoDress();}
-    }else Hint("点击封面试穿，右侧可收藏或查看详情。");
+    }else{
+     if(!connected){Hint("请先启用 Penumbra，才能读取模组");return;}
+     if(B("保存当前搭配"))OpenSave();
+     if(fit!=null&&fit.Steps.Count>0){Same();if(B("撤销上一步"))UndoFit();}
+     if(OffHint())return;
+    }
     var ids=QuickIds();
     if(ids.Length==0){Hint("暂无匹配结果");return;}
     Pager("quick",ref quickPage,ids.Length,4);
@@ -230,9 +189,9 @@ public sealed partial class Plugin {
       At(pos+Pt(size.X+10*u,29*u));
       if(look){
        if(Primary("换装")||click)Dress(k);
-       Same();Hint(set.Mods.Count+" 个模组");
+       Same();Hint((set.Gear?.Length??0)+" 个部位"+(string.IsNullOrEmpty(set.Tags)?"":"  ·  "+Brief(set.Tags,12)));
       }else{
-       if(B("试穿")||click){if(fitting!=null)FinishFit(false);if(fitting==null)RequestFit(k);}
+       if(B("试穿")||click)RequestFit(k);
        Same();if(B(cfg.Favorites.Contains(k)?"取消收藏":"收藏"))FlipFav(k);
        Same();if(B("详情")){Show();Inspect(k);}
       }
@@ -241,7 +200,7 @@ public sealed partial class Plugin {
     }
    }finally{ImGui.EndDisabled();}
    if(Busy)Hint(progress);else Hint(Brief(message,46));
-  }catch(Exception e){quickMessage=message=e.Message;Wrap(message);}
+  }catch(Exception e){message=e.Message;Wrap(message);}
   finally{ImGui.End();ImGui.PopStyleVar();}
  }
 }

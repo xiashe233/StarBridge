@@ -32,7 +32,7 @@ public sealed partial class Plugin {
  DateTime setStamp;
  long setNext,setRedraw;
  int setPage,setPriority;
- bool setOn,setInherited,setForeign,setMine,setLive,setUseEditing;
+ bool setOn,setInherited,setForeign,setLive,setUseEditing;
  Guid setCollection,setActor;
  string setCollectionName="",setActorName="";
  static string Text(JsonNode n,string key)=>n?[key] is JsonValue v&&v.TryGetValue(out string s)?s??"":"";
@@ -81,7 +81,7 @@ public sealed partial class Plugin {
  void ReadModSettings(string k,bool now=false){
   if(!now&&Environment.TickCount64<setNext)return;
   setNext=Environment.TickCount64+700;
-  setLive=false;setForeign=setMine=false;
+  setLive=false;setForeign=false;
   setActor=Guid.Empty;setActorName="";
   try{var a=ActorCollection();setActor=a.id;setActorName=a.name;}catch{}
   bool editing=setActor==Guid.Empty||setUseEditing;
@@ -89,14 +89,14 @@ public sealed partial class Plugin {
   if(setCollection==Guid.Empty){setError="请先在 Penumbra 选一个合集";return;}
   (bool on,int priority,Dictionary<string,List<string>> options,bool inherited,bool temp)? state=null;
   try{
-   var r=pi.GetIpcSubscriber<Guid,string,string,bool,bool,int,(int,(bool,int,Dictionary<string,List<string>>,bool,bool)?)>("Penumbra.GetCurrentModSettingsWithTemp").InvokeFunc(setCollection,k,"",false,false,TrialKey);
+   var r=pi.GetIpcSubscriber<Guid,string,string,bool,bool,int,(int,(bool,int,Dictionary<string,List<string>>,bool,bool)?)>("Penumbra.GetCurrentModSettingsWithTemp").InvokeFunc(setCollection,k,"",false,false,0);
    if(r.Item1>1)throw new Exception("Penumbra 没有返回这个模组的设置");
    state=r.Item2;
   }catch(Exception e) when(e.GetType().Name.StartsWith("Ipc")){
    var s=Effective(setCollection,k);state=(s.On,s.Priority,s.Options,s.Inherited,false);
   }
   setOn=state?.on??false;setPriority=state?.priority??0;setInherited=state?.inherited??false;
-  if(state?.temp==true){setMine=fitting?.Mod==k&&fitting.Temporary&&fitting.Collection==setCollection;setForeign=!setMine;}
+  setForeign=state?.temp==true;
   var options=state?.options;
   setValues=new();
   foreach(var g in setGroups)
@@ -127,17 +127,8 @@ public sealed partial class Plugin {
  void WriteChoice(SetGroup g,IEnumerable<string> names){
   var want=names.ToHashSet();
   var values=g.Options.Select(o=>o.Name).Where(want.Contains).ToList();
-  if(setMine){
-   // A trial runs on temporary settings. Change those, so ending the trial still restores everything.
-   setValues[g.Name]=want;
-   var all=setGroups.GroupBy(x=>x.Name).ToDictionary(x=>x.Key,x=>(IReadOnlyList<string>)x.First().Options.Select(o=>o.Name).Where(setValues[x.Key].Contains).ToList());
-   int code=pi.GetIpcSubscriber<Guid,string,string,(bool,bool,int,IReadOnlyDictionary<string,IReadOnlyList<string>>),string,int,int>("Penumbra.SetTemporaryModSettings.V5")
-    .InvokeFunc(setCollection,setMod,"",(false,true,setPriority,all),"星匣试穿",TrialKey);
-   if(code>1)throw new Exception("试穿设置没有改成，返回码 "+code);
-  }else{
-   int code=pi.GetIpcSubscriber<Guid,string,string,string,IReadOnlyList<string>,int>("Penumbra.TrySetModSettings.V5").InvokeFunc(setCollection,setMod,"",g.Name,values);
-   if(code>1)throw new Exception("Penumbra 没有接受这个选项，返回码 "+code);
-  }
+  int code=pi.GetIpcSubscriber<Guid,string,string,string,IReadOnlyList<string>,int>("Penumbra.TrySetModSettings.V5").InvokeFunc(setCollection,setMod,"",g.Name,values);
+  if(code>1)throw new Exception("Penumbra 没有接受这个选项，返回码 "+code);
  }
  void SettingChanged(string text){
   checkedStates.Remove(setMod);InvalidateOrder();
@@ -152,7 +143,6 @@ public sealed partial class Plugin {
  }
  void EnableHere(string k,bool on){
   if(setForeign)throw new Exception("别的插件正在用临时设置控制这个模组，请先在 Penumbra 里关掉");
-  if(setMine)throw new Exception("正在试穿，请先在试穿浮窗选保留或恢复");
   SetActive(setCollection,k,on);if(on){MarkUsed(k);WatchClash(k);}
   SettingChanged(on?"已启用":"已停用");
  }
@@ -167,7 +157,7 @@ public sealed partial class Plugin {
   ImGui.AlignTextToFramePadding();
   ImGui.PushStyleColor(ImGuiCol.Text,muted);ImGui.TextUnformatted("合集  "+setCollectionName+"      优先级");ImGui.PopStyleColor();
   Same();ImGui.SetNextItemWidth(84*u);
-  bool locked=setForeign||setMine;
+  bool locked=setForeign;
   ImGui.BeginDisabled(locked);
   int number=setPriority;ImGui.InputInt("##setPriority",ref number,0,0);
   if(ImGui.IsItemHovered())ImGui.SetTooltip("数字大的盖住数字小的");
@@ -182,7 +172,6 @@ public sealed partial class Plugin {
    ImGui.EndDisabled();
   }
   if(setForeign)Hint("别的插件正在用临时设置控制这个模组，这里只能看。请在 Penumbra 里关掉临时设置再改。");
-  else if(setMine)Hint("正在试穿，可以边改边看。选「恢复原样」会全部还原，选「保留穿搭」会把这里的选项一起留下。");
   else if(setInherited)Hint("现在沿用上级合集的设置，改动后会变成这个合集自己的。");
   var visible=setRoots.Where(g=>Shown(g,false)).ToArray();
   if(visible.Length==0){Hint(setGroups.Count==0?"这个模组没有可选项，启用就能用。":"现在没有可以改的选项。");return;}

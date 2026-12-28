@@ -443,7 +443,6 @@ public sealed partial class Plugin {
    {"pick",J(picks.OrderBy(x=>x))},{"cache",Str(r,"cache")},{"allowOverlap",warning},{"plain",plain}};
   bool updating=AttachDecisions(r,request);
   void Send(){
-   if(updating&&fitting!=null)throw new Exception("请先结束试穿");
    if(updating)CaptureVersions(request);
    Run("install",request,Array.Empty<string>(),false,api);
   }

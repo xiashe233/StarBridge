@@ -15,7 +15,6 @@ public sealed partial class Plugin {
  List<JsonNode> OpenClashes()=>Arr(conflicts12,"groups").Where(g=>!cfg.IgnoredClash.Contains(ClashKey(g))).ToList();
  void EditMod(string k,string text,Action act){
   var id=scannedCollection;var who=scannedActor;CheckActor(id,who);
-  if(fitting!=null||room!=null)throw new Exception("请先结束试穿");
   if(scanStates.TryGetValue(k,out var seen)&&seen.Temp)throw new Exception("别的插件正在临时控制这个模组，请先在 Penumbra 里关掉");
   var before=Effective(id,k);act();
   lastEdit=new(id,who,k,before,Effective(id,k),text);
@@ -45,7 +44,7 @@ public sealed partial class Plugin {
  bool ClashTick(){
   if(clashCheck==""||Environment.TickCount64<clashAt)return false;
   string k=clashCheck;clashCheck="";
-  if(!cfg.ClashAlert||!recentlySeen.Contains(k)||!list.ContainsKey(k)||fitting!=null||room!=null||player==null||player.ContentId==0)return false;
+  if(!cfg.ClashAlert||!recentlySeen.Contains(k)||!list.ContainsKey(k)||player==null||player.ContentId==0)return false;
   try{quietClash=k;ScanConflict(k);return true;}
   catch(Exception e){quietClash="";log.Debug(e,"新模组冲突检查");return false;}
  }

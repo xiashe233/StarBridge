@@ -16,7 +16,7 @@ public sealed partial class Plugin {
  record ModState(bool On,int Priority,Dictionary<string,List<string>> Options,bool Inherited,bool Temp=false);
  void Clear12(){
   conflicts12=duplicates12=vault12=null;scanStates.Clear();quickOpen=false;
-  updateStates.Clear();dressUndo=null;lastDress.Clear();lastEdit=null;clashCheck=quietClash="";diagKey="";previous.Clear();
+  updateStates.Clear();lastEdit=null;clashCheck=quietClash="";diagKey="";previous.Clear();
  }
  (Guid id,string name) ActorCollection(){
   EnsureConnection();
@@ -130,7 +130,6 @@ public sealed partial class Plugin {
   request["decisions"]=obj;return update;
  }
  void ScanConflict(string target){
-  if(fitting!=null)throw new Exception("请先恢复或保留当前试穿，再检查实际冲突");
   var c=ActorCollection();var actor=player.ContentId;Sync();
   var r=pi.GetIpcSubscriber<Guid,bool,bool,int,(int,Dictionary<string,(bool,int,Dictionary<string,List<string>>,bool,bool)>)>("Penumbra.GetAllModSettings").InvokeFunc(c.id,false,false,0);
   if(r.Item1>1||r.Item2==null)throw new Exception("无法读取角色选项，请更新 Penumbra");
@@ -166,9 +165,7 @@ public sealed partial class Plugin {
     Wrap(k);
     if(B("查看"))Jump(k);
     Same();if(B("移出这份")){
-     if(fitting!=null)throw new Exception("请先结束试穿");
      Ask(Related13(k)+"移出 "+k+"，保留 "+keep+"。所有合集中的穿搭和选项都可能受影响，恢复文件不保证恢复 Penumbra 设置。确认？",()=>{
-      if(fitting!=null)throw new Exception("请先结束试穿");
       Run("park12",new JsonObject{{"remove",k},{"keep",keep},{"token",Str(v,"token")}},Array.Empty<string>());
      },"移出");
     }
@@ -187,8 +184,7 @@ public sealed partial class Plugin {
    ImGui.PushID(id);
    try{
     Div();Gold(Str(row,"kind")+" · "+Str(row,"time"));Wrap(k);
-    if(B("恢复此目录"))Ask("恢复 "+k+"？这会影响所有合集。请先结束试穿。",()=>{
-     if(fitting!=null)throw new Exception("请先结束试穿");
+    if(B("恢复此目录"))Ask("恢复 "+k+"？这会影响所有合集。",()=>{
      Run("restore12",new JsonObject{{"box",id},{"key",k}},Array.Empty<string>());
     },"恢复");
    }finally{ImGui.PopID();}

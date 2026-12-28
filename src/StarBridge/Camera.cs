@@ -62,7 +62,7 @@ public sealed partial class Plugin {
  long uiSettled;
  void UiTick(){
   // Dalamud hides plugin windows together with the game interface unless a plugin asks to stay.
-  bool stay=shot!=null||uiHidden||cfg.StayVisible&&(opened||fitting!=null||room!=null);
+  bool stay=shot!=null||uiHidden||cfg.StayVisible&&(opened||fit!=null&&!fitShut);
   if(stay!=uiStay){
    uiStay=stay;
    pi.UiBuilder.DisableUserUiHide=stay;pi.UiBuilder.DisableGposeUiHide=stay;
@@ -111,7 +111,7 @@ public sealed partial class Plugin {
  }
  void UpdatePhoto(){
   var s=shot;if(s==null)return;
-  if(!opened||!connected||path!=s.Root||(s.Look!=""?section!="搭配方案"||!cfg.Dresses.ContainsKey(s.Look):focus!=s.Key||section!="模组详情"||!list.ContainsKey(s.Key))){
+  if(!connected||path!=s.Root||(s.Look!=""?!cfg.Dresses.ContainsKey(s.Look):!opened||focus!=s.Key||section!="模组详情"||!list.ContainsKey(s.Key))){
    EndPhoto();message="已退出拍摄，原封面未更改。";return;
   }
   if(s.Request?.IsCompleted==true){

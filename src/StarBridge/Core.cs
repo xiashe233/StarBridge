@@ -31,7 +31,7 @@ public sealed partial class Plugin {
   public bool QuickKey;
   public Dictionary<string,DressSet> Dresses=new();
   public bool Chosen32;
-  public bool AutoFind=true,KeepPack,AutoRedraw,TryRedraw=true,AllowTemporary=true;
+  public bool AutoFind=true,KeepPack,AutoRedraw,WipeDye;
   public string SearchDir="";
   public Dictionary<string,string> Parts=new(),Genders=new(),Rules=new(),Presets=new();
   public List<string> LabelNames=new(),RecentFits=new(),Repairs=new(),Pinned=new();
@@ -47,7 +47,7 @@ public sealed partial class Plugin {
   public HashSet<string> Favorites=new();
   public Dictionary<string,string> Tags=new();
   public Dictionary<string,List<Item>> Looks=new();
-  public bool DeletePack,RiskSeen,ClearDye=true,ClashAlert=true;
+  public bool DeletePack,RiskSeen,ClashAlert=true;
   public int WebCover,WebPort;
   public string WebKey="",SeenVersion="";
   public HashSet<string> IgnoredClash=new();
@@ -132,12 +132,11 @@ public sealed partial class Plugin {
  void Connected(bool state){if(state&&!connected){checkedIds.Clear();nextScan=0;refresh=0;cardsDirty=true;}connected=state;}
  void ChangedRoot(){
   EndPhoto();
-  Clear13();Clear12();queuedFit="";ResetFilters();worn.Clear();outfitRead=false;repairSummary="";upgradeFile="";ResetDownloadRoot();recentlySeen.Clear();checkedStates.Clear();diagnosis=repairInfo=null;repairMod=repairSrc=healthText="";lines=new();selection.Clear();editIds.Clear();cards.Clear();list.Clear();undo.Clear();
+  Clear13();Clear12();ResetFilters();repairSummary="";upgradeFile="";ResetDownloadRoot();recentlySeen.Clear();checkedStates.Clear();diagnosis=repairInfo=null;repairMod=repairSrc=healthText="";lines=new();selection.Clear();editIds.Clear();cards.Clear();list.Clear();undo.Clear();
   if(path!=""){activeReceipt=null;waiting.Clear();review=null;}
   detail=new();targets=new();rows=new();confirm=null;focus="";current=Guid.Empty;cardsDirty=true;refresh=0;
  }
  void Navigate(string to){
-  if(to!="模组详情")queuedFit="";
   to=FirstPage(Moved.GetValueOrDefault(to,to));
   if(to=="批量汉化"&&section!=to)trArrive=true;
   if(to=="冒险者大厅")to="我的衣柜";
@@ -150,7 +149,6 @@ public sealed partial class Plugin {
   section=to;confirm=null;page=0;question="";healthPage=0;
   if(to is "我的收藏" or "我的衣柜"){search="";batch=false;}
   if(to=="前置检测")filterDeps="";
-  if(to=="当前穿搭"){outfitRead=false;worn.Clear();}
   if(to=="批量汉化")editPage=0;
   if(to is "我的衣柜" or "我的收藏")filter="全部";
   pendingWords=to is "翻译记忆" or "个人词库" or "用量与预估";
@@ -225,7 +223,6 @@ public sealed partial class Plugin {
   }
   if(op=="install"&&!cfg.Chosen32&&!plain){Navigate("翻译方式");return;}
   if(op is not ("component" or "names" or "detect" or "check" or "word" or "fetch" or "test" or "balance" or "note" or "probe" or "inspect" or "discard"))EnsureConnection();
-  if(room!=null&&op is "park12" or "restore12" or "trash13" or "undo")throw new Exception("请先退出试衣间");
   if(op=="install")Sync();
   ids??=selection.ToArray();
   var q=extras??new JsonObject();
@@ -255,12 +252,12 @@ public sealed partial class Plugin {
   if(j.Root!=path&&op is not ("word" or "detect" or "check" or "test" or "balance")&&!(j.Root==""&&op is "probe" or "inspect" or "discard")){Notice("模组根目录已切换，请检查上一目录的任务结果");return;}
   var msg=Str(r,"msg");
   if(r.ContainsKey("error")){
-   if(op=="detail")queuedFit=wantSource="";
+   if(op=="detail")wantSource="";
    if(op=="conflict12")quietClash="";
    Fault(op+"  "+Str(r,"error"));
    string fail=(j.File.Length>0?Path.GetFileName(j.File)+"  ":"")+Str(r,"error");
    if(op is "library" or "detect"){message=fail;return;}
-   if(op=="cost")prebill=false;if(op=="detail")roomQueue="";if(op=="recognize13")probe13=null;
+   if(op=="cost")prebill=false;if(op=="recognize13")probe13=null;
    if(op is "install" or "inspect" or "probe"){DownloadError(j,r);QueueFailure(j,fail);Notice(fail,false);return;}
    if(op is "upgradeInstalled" or "upgrade" or "upgradeMany")LogRepair(fail);
    if(op=="component")componentNote=fail;
@@ -287,21 +284,19 @@ public sealed partial class Plugin {
     homePoll=0;summary=msg;ApplyTagRules();return;
    case "detail":
     fitNote="";focus=j.Ids[0];detail=r;LoadWearList(focus);tags=Tag(focus);cover="";source="";targets=new();
-    if(roomQueue==focus){ReceiveRoom(focus);return;}
     if(chooseTarget){
      selection.Clear();selection.Add(focus);Navigate(ToolPage());
      if(detail["sources"] is JsonObject candidates&&(candidates.ContainsKey(wantSource)||candidates.Count==1&&candidates.First().Key.Contains(':'))){
       source=candidates.ContainsKey(wantSource)?wantSource:candidates.First().Key;freeTargets=Array.Empty<string>();Run("targets",new JsonObject{{"src",source}},new[]{focus});
      }
     }else Navigate("模组详情");
-    chooseTarget=false;wantSource="";AutoFit(focus);return;
+    chooseTarget=false;wantSource="";return;
    case "word":words=Arr(r,"words");wordText=msg;wordPage=0;message=msg;return;
    case "backupList":backupRows=Arr(r,"backups");backupPage=0;break;
    case "upgradeMany":
     foreach(var line in Arr(r,"details"))LogRepair(line.ToString());
     LogRepair(msg);Navigate("修复记录");break;
    case "component":componentNote=msg;break;
-   case "outfit":worn=Arr(r,"models").Select(x=>x.ToString()).Where(x=>x!="").ToHashSet();outfitRead=true;break;
    case "upgradeInstalled":upgradeFile=Str(r,"file");LogRepair(msg);Navigate("模组体检");break;
    case "health":diagnosis=r;lines=Arr(r,"lines");healthText=msg;healthPage=0;repairMod="";break;
    case "repairPreview":repairInfo=r;repairMod=j.Ids.Single();repairSrc=j.File;Navigate("模组体检");lastContent="";break;

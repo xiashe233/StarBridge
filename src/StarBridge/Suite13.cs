@@ -23,7 +23,7 @@ public sealed partial class Plugin {
  void Clear13(){
   space13=bin13=deps13=suggest13=bill13=match13=null;
   enabledCount=-1;checked13=0;probe13=null;prebill=false;freeTargets=Array.Empty<string>();pendingRule=null;lastActor13=0;
-  roomQueue="";roomLocks.Clear();if(room!=null)CloseRoom13();
+  DropFit();
  }
  Dictionary<string,(bool on,int priority,Dictionary<string,List<string>> options,bool inherited,bool temp)> All13(Guid id){
   var res=pi.GetIpcSubscriber<Guid,bool,bool,int,(int,Dictionary<string,(bool,int,Dictionary<string,List<string>>,bool,bool)>)>("Penumbra.GetAllModSettings").InvokeFunc(id,false,false,0);
@@ -88,7 +88,7 @@ public sealed partial class Plugin {
   }
   if(B("恢复默认菜单")){cfg.PinnedPages.Clear();cfg.MenuOrder.Clear();cfg.HiddenPages.Clear();foldedGroups.Clear();Save();}
  }
- string homeInfo="穿好衣服后，识别并保存当前搭配";
+ string homeInfo="穿好衣服后保存";
  long homePoll;
  int untranslated;
  void Home13(){
@@ -98,7 +98,7 @@ public sealed partial class Plugin {
    try{
     var gear=ReadEquipment();
     homeInfo=gear.Count+" 个可读部位   ·   "+gear.Values.Count(p=>p.First!=0||p.Second!=0)+" 件染色装备";
-   }catch{homeInfo="登录并启用 Glamourer 后可识别";}
+   }catch{homeInfo="需要登录角色并启用 Glamourer";}
   }
   float width=W(),gap=14*u,block=(width-gap*3)/4;
   var a=P();
@@ -112,7 +112,7 @@ public sealed partial class Plugin {
   a+=Pt(0,66*u);
   if(HomeTitle(a,width,"常用搭配","管理搭配")){Navigate("搭配方案");return;}
   a+=Pt(0,36*u);
-  var favorites=cfg.Dresses.Where(x=>x.Value.Root==path).OrderByDescending(x=>cfg.Diary.Count(v=>v.Name==x.Key)).Take(4).ToArray();
+  var favorites=cfg.Dresses.OrderByDescending(x=>cfg.Diary.Count(v=>v.Name==x.Key)).Take(4).ToArray();
   float tall=Math.Clamp(block*.72f,120*u,176*u);
   for(int i=0;i<favorites.Length;i++){
    var kv=favorites[i];var p=a+Pt((gap+block)*i,0);var size=Pt(block,tall);
@@ -133,9 +133,9 @@ public sealed partial class Plugin {
    Rect(p,size,hover?panel:low,9*u);Border(p,size,hover?teal:edge,9*u);
    var c=p+size/2;
    Star(c-Pt(0,20*u),11*u,hover?teal:muted);
-   Label(c+Pt(0,8*u),"保存当前穿搭",ink,F,true,size.X-14*u);
-   Label(c+Pt(0,31*u),favorites.Length==0?"自动识别身上的模组，存好后点封面就能换装   ·   "+homeInfo:"自动识别模组",muted,F*.86f,true,size.X-14*u);
-   if(save){BeginMatch();return;}
+   Label(c+Pt(0,8*u),"保存当前搭配",ink,F,true,size.X-14*u);
+   Label(c+Pt(0,31*u),favorites.Length==0?"存好后点封面就能换上   ·   "+homeInfo:"存好后点封面就换",muted,F*.86f,true,size.X-14*u);
+   if(save){OpenSave();return;}
   }
   a+=Pt(0,tall+24*u);
   float half=(width-gap*1.6f)/2;
@@ -238,13 +238,13 @@ public sealed partial class Plugin {
  string TrackKey(string k)=>path+"|"+k;
  void MarkUsed(string k){if(cfg.Track13)cfg.Used[TrackKey(k)]=DateTimeOffset.UtcNow.ToUnixTimeSeconds();}
  string Related13(string k){
-  var refs=cfg.Dresses.Where(x=>x.Value.Root==path&&x.Value.Mods.Any(y=>y.folder==k)).Select(x=>x.Key).Concat(cfg.Looks.Where(x=>x.Value.Any(y=>y.folder==k)).Select(x=>x.Key)).Concat(outfits.Where(x=>x.Items.Any(y=>y.folder==k)).Select(x=>x.Name)).ToList();
+  var refs=(cfg.Looks.Where(x=>x.Value.Any(y=>y.folder==k)).Select(x=>x.Key)).Concat(outfits.Where(x=>x.Items.Any(y=>y.folder==k)).Select(x=>x.Name)).ToList();
   var cols=new List<string>();bool incomplete=false;
   try{
    var c=pi.GetIpcSubscriber<Dictionary<Guid,string>>("Penumbra.GetCollections.V5").InvokeFunc();
    foreach(var entry in c)if(Effective(entry.Key,k).On)cols.Add(entry.Value);
   }catch{incomplete=true;}
-  string affected=(refs.Count>0?"关联搭配 "+string.Join("、",refs.Take(8))+"。":"")+(cols.Count>0?"启用合集 "+string.Join("、",cols.Take(8))+"。":"")+(incomplete?"部分合集读取失败。":"");
+  string affected=(refs.Count>0?"旧版模组记录 "+string.Join("、",refs.Take(8))+"。":"")+(cols.Count>0?"启用合集 "+string.Join("、",cols.Take(8))+"。":"")+(incomplete?"部分合集读取失败。":"");
   return affected;
  }
  void Recycle13(JsonNode row){

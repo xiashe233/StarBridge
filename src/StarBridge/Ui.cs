@@ -256,13 +256,14 @@ public sealed partial class Plugin{
   if(disposed)return;
   try{dialogs?.Draw();}catch(Exception e){message=e.Message;dialogs=null;}
   if(cfg.QuickKey&&shot==null&&!ImGui.GetIO().WantTextInput&&ImGui.GetIO().KeyCtrl&&ImGui.GetIO().KeyShift&&ImGui.IsKeyPressed(ImGuiKey.Q,false))OpenQuick();
-  if(!quickOpen&&!opened&&activeReceipt==null&&fitting==null)return;
+  if(!quickOpen&&!opened&&activeReceipt==null&&(fit==null||fitShut)&&!saveOpen&&shot==null)return;
   Style();
   try{
-   if(opened&&shot!=null){CameraWindow();return;}
+   if(shot!=null){CameraWindow();return;}
    if(opened){if(folded)Compact();else MainWindow();}
    if(quickOpen)QuickWindow();
-   if(fitting!=null)FittingWindow();
+   if(fit!=null&&!fitShut)FittingWindow();
+   if(saveOpen)SaveWindow();
    if(activeReceipt!=null)DrawReceipt();
   }catch(Exception ex){message=ex.Message;Fault(ex.Message);log.Error(ex,"星匣界面");}
   finally{Unstyle();}
@@ -313,7 +314,7 @@ public sealed partial class Plugin{
      if(asking.Count>0&&section!="浏览器组件"){
       if(B("浏览器传来一张封面    ·    选一下给哪个模组"))Navigate("浏览器组件");
      }
-     ImGui.BeginDisabled(Busy||confirm!=null||newsOpen);
+     ImGui.BeginDisabled(Busy&&section is not ("试衣间" or "搭配方案" or "穿搭日历")||confirm!=null||newsOpen);
      try{Content();}finally{ImGui.EndDisabled();}
     }catch(Exception e){message=e.Message;Wrap(e.Message);}
     
@@ -526,7 +527,7 @@ public sealed partial class Plugin{
    case "用量与预估":Wrap(wordText);Div();Selected();Price13();if(Primary("估算所选模组用量"))Run("cost");Wrap(message);break;
    case "更换装备":case "更换舞蹈":case "更换发型":Workshop();break;
    case "我的标签":Suggestions13();TagManager();break;
-   case "当前穿搭":OutfitPage(false);break;
+   case "当前穿搭":OutfitPage();break;
    case "试穿与重绘":QuickSettings();Div();FitSettings();break;
    case "修复记录":RepairLog();break;
    case "备份管理":BackupPanel();break;
