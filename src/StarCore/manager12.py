@@ -193,28 +193,48 @@ def update(root,stage,details,opts,report):
    lib.atom(where/'状态.json',hub.encode(dict(file=str(meta),original=base,before=base,after=lib.current(meta),time=hub.stamp())))
  except Exception:stats['reason']='已更新，译文索引保存失败，原目录已备份'
  return k
-def resources(m,options):
+def resources(m,options,origins=None):
  refs={};unknown=0
- def add(d):
+ def add(d,origin=None):
   for field in ('Files','FileSwaps'):
-   for path,rel in (d.get(field) or {}).items():refs[path.replace('\\','/').lower()]=rel if field=='Files' else None
+   for path,rel in (d.get(field) or {}).items():
+    name=path.replace('\\','/').lower();refs[name]=rel if field=='Files' else None
+    if origins is not None:origins.setdefault(name,set()).add(origin)
  add(m.get('DefaultData') or {})
  for group in m.get('Groups') or []:
   items=group.get('Options') or []
-  if group.get('Type') not in ('Single','Multi') or group.get('Name') not in options:
+  if group.get('Type')=='Imc':continue
+  if group.get('Type') not in ('Single','Multi','Combining') or group.get('Name') not in options:
    unknown+=1;continue
   selected=options[group['Name']]
   if not set(selected)<=set(o.get('Name') for o in items):unknown+=1;continue
+  if group['Type']=='Combining':
+   # The set of ticked options picks exactly one container.
+   boxes=group.get('Containers') or [];at=sum(1<<i for i,o in enumerate(items) if o.get('Name') in selected)
+   if at<len(boxes):add(boxes[at],(group['Name'],' + '.join(selected),False))
+   else:unknown+=1
+   continue
   for row in items:
-   if row.get('Name') in selected:add(row)
+   if row.get('Name') in selected:add(row,(group['Name'],row['Name'],group['Type']=='Multi'))
  return refs,unknown
+BODY=re.compile(r'chara/(?:human|bibo|common)|/skin/|bibo|_skin|tattoo|gen3|/body_')
+GEAR=re.compile(r'/(?:equipment|accessory)/([ea]\d{4})/.*?_(met|top|glv|dwn|sho|ear|nek|wrs|rir|ril)(?:[._/]|$)')
+def sort_of(path):
+ hit=GEAR.search(path)
+ if hit:return 'gear',hit[2]+':'+hit[1]
+ return ('body' if BODY.search(path) else 'other'),''
+def label(key):
+ import swap
+ slot,model=key.split(':')
+ names=[g[0] for g in swap.GEAR if g[1]==slot and g[2]==model]
+ return swap.CN[slot]+'  '+(min(names,key=len) if names else model)
 def diagnose(q,root,mods):
  target=q.get('target','')
- states=q['states'];paths=defaultdict(list);unknown=0;missing=[];found=False;models=set();active=0
+ states=q['states'];sources={};paths=defaultdict(list);unknown=0;missing=[];found=False;models=set();active=0
  for k,(md,m) in mods:
   if k not in states and k!=target:continue
   state=states.get(k,{});active+=int(bool(state.get('on')))
-  refs,skipped=resources(m,state.get('options',{}));unknown+=skipped
+  refs,skipped=resources(m,state.get('options',{}),sources.setdefault(k,{}));unknown+=skipped
   if k==target:
    found=True
    for r,rel in refs.items():
@@ -234,7 +254,17 @@ def diagnose(q,root,mods):
  for path,names in paths.items():
   if len(names)<2 or (target and target not in names):continue
   names.sort(key=lambda k:(-states[k]['priority'],k))
-  hit=groups.setdefault(tuple(names),dict(path=path,count=0,items=[dict(key=k,priority=states[k]['priority'],temp=states[k].get('temp',False)) for k in names]))
+  kind,part=sort_of(path)
+  hit=groups.setdefault((kind,*names),dict(path=path,count=0,kind=kind,parts={},where={k:set() for k in names},items=[dict(key=k,priority=states[k]['priority'],temp=states[k].get('temp',False)) for k in names]))
   hit['count']+=1
+  if part:hit['parts'][part]=hit['parts'].get(part,0)+1
+  for k in names:hit['where'][k]|=sources[k].get(path,{None})
+ for hit in groups.values():
+  hit['parts']=[dict(key=x,name=label(x)) for x in sorted(hit['parts'],key=lambda x:-hit['parts'][x])]
+  where=hit.pop('where')
+  for row in hit['items']:
+   spots=where[row['key']]
+   # Only when every shared file comes from a ticked option can turning options off solve it.
+   row['options']=[] if None in spots else [dict(group=g,option=o,multi=many) for g,o,many in sorted(spots)]
  return dict(groups=list(groups.values()),target=target,models=sorted(models),absent=missing[:30],absentCount=len(missing),msg=f'检查 {active} 个已启用模组 · 重叠 {len(groups)} 组 · 跳过 {unknown} 个无法判断的选项组')
 

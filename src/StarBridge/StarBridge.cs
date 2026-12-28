@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 namespace StarBridge;
 public sealed partial class Plugin : IDalamudPlugin {
  readonly IDalamudPluginInterface pi;
@@ -58,8 +58,8 @@ public sealed partial class Plugin : IDalamudPlugin {
   if(added>0)Notice(report,false);
   else if(search=="Star_"&&opened)message=report;
  }
- public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IPlayerState playerState,IClientState clientState,IUnlockState unlockState,ICondition condition)
-  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {player=playerState;client13=clientState;unlocks13=unlockState;condition13=condition;dropManager=drop;readback=captureService;LoadType();}
+ public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IPlayerState playerState,IClientState clientState,IUnlockState unlockState,ICondition condition,IDataManager gameData)
+  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {this.gameData=gameData;player=playerState;client13=clientState;unlocks13=unlockState;condition13=condition;dropManager=drop;readback=captureService;LoadType();}
  private Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,string configRoot) {
   dir=configRoot;
   this.pi=pi;fw=framework;this.log=log;Directory.CreateDirectory(dir);
@@ -67,7 +67,7 @@ public sealed partial class Plugin : IDalamudPlugin {
  }
  public void Dispose() {EndPhoto();RestoreGameUi();CloseRoom13();EndFittingOnUnload();Stop();pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Show;pi.UiBuilder.OpenConfigUi-=Settings; commands.RemoveHandler("/star");fw.Update-=Tick;try{File.Delete(Path.Combine(dir,"online"));}catch{}}
  void Tick(IFramework _){
-  try{UiTick();SettingsTick();FittingTick();Pump();Tick13();}catch(Exception ex){message=ex.Message;}
+  try{UiTick();SettingsTick();FittingTick();Pump();Tick13();}catch(Exception ex){message=ex.Message;Fault(ex.Message);}
   if(Environment.TickCount64<next)return;
   next=Environment.TickCount64+2200;
   try{

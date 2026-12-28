@@ -93,19 +93,27 @@ def occupied(mods):
  used=defaultdict(set)
  for k,(_,m) in mods:
   for p in art.resources(m):
-   e=re.search(r'/equipment/(e\d{4})/.*?_(met|top|glv|dwn|sho)(?:[._/]|$)',p)
+   e=re.search(r'/(?:equipment|accessory)/([ea]\d{4})/.*?_(met|top|glv|dwn|sho|ear|nek|wrs|rir|ril)(?:[._/]|$)',p)
    if e:used[e[2]+':'+e[1]].add(k)
    elif '/emote/' in p:
     step=re.search(r'/emote/([^/.]+)\.(?:pap|tmb)$',p)
     if step:used['dance:'+re.sub(r'_(?:loop|start|end)$','',step[1])].add(k)
  return used
 def recommendations(src,opts,used):
- seen=set();dest=[]
+ seen={};dest=[];kind=src.split(':')[0];everything='\n'.join(v[0] for _,v in opts)
+ def rank(name):
+  # A name that finds only itself in the item search beats a short piece of many names.
+  return (name.startswith('皇帝的新'),everything.count(name),len(name))
  for text,v in opts:
-  tag=src.split(':')[0]+':'+v[2]
-  if tag in seen or tag in used:continue
-  seen.add(tag)
-  dest.append(dict(name=text,lock=v[3] if src.startswith('dance:') else 0))
+  tag=kind+':'+v[2]
+  if tag in used:continue
+  row=dict(name=text,lock=v[3] if kind=='dance' else 0)
+  if kind=='dance':
+   if tag not in seen:seen[tag]=((),row)
+  else:
+   score=rank(v[0])
+   if tag not in seen or score<seen[tag][0]:seen[tag]=(score,row)
+ dest=[row for score,row in (seen.values() if kind=='dance' else sorted(seen.values(),key=lambda x:x[0]))]
  return dict(free=dest,occupied=len(used.get(src,[])))
 def validate_target(src,dest,mods):
  need(src.split(':')[0]+':'+dest[2] not in occupied(mods),'目标已占用，请重新识别')

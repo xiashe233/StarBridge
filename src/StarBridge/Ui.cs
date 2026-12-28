@@ -29,7 +29,8 @@ public sealed partial class Plugin{
   ("冲突处理",new[]{("角色当前冲突","冲突处理"),("全部重叠","资源重叠")}),
   ("空间清理",new[]{("占用","空间管理"),("重复模组","重复清理"),("回收站","回收站")}),
   ("备份与恢复",new[]{("退回旧版","版本备份"),("还原译文","备份还原"),("撤销安装","撤销安装"),("独立备份","备份管理"),("修复记录","修复记录")}),
-  ("试穿与快捷键",new[]{("","试穿与重绘")})
+  ("试穿与快捷键",new[]{("","试穿与重绘")}),
+  ("目录与监听",new[]{("目录与监听","目录与监听"),("网站封面","浏览器组件")})
  };
  // Pages that were removed or folded away. Old links and tutorials still land somewhere useful.
  static readonly Dictionary<string,string> Moved=new(){{"快捷衣柜","试穿与重绘"},{"关注作者","我的衣柜"},{"最近试穿","我的衣柜"},{"合并模组","导出与拆分"}};
@@ -263,14 +264,14 @@ public sealed partial class Plugin{
    if(quickOpen)QuickWindow();
    if(fitting!=null)FittingWindow();
    if(activeReceipt!=null)DrawReceipt();
-  }catch(Exception ex){message=ex.Message;log.Error(ex,"星匣界面");}
+  }catch(Exception ex){message=ex.Message;Fault(ex.Message);log.Error(ex,"星匣界面");}
   finally{Unstyle();}
  }
  void MainWindow(){
   var available=ImGui.GetMainViewport().WorkSize;
   ImGui.SetNextWindowSize(Pt(Math.Min(available.X*.94f,1232*u),Math.Min(available.Y*.91f,822*u)),ImGuiCond.FirstUseEver);
   ImGui.SetNextWindowSizeConstraints(Pt(Math.Min(available.X*.94f,866*u),Math.Min(available.Y*.9f,595*u)),Pt(5300,4600));
-  bool visible=BeginBare("星匣 1.3###XaesStar31",ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
+  bool visible=BeginBare("星匣 "+Ver+"###XaesStar31",ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
   try{
    if(!visible)return;
    DropWindow();
@@ -309,12 +310,16 @@ public sealed partial class Plugin{
      if(rows.Count>0&&section is "首页" or "我的衣柜"&&rows.Count>0){
       if(B("有 "+rows.Count+" 条译文还没写进模组    ·    继续校对"))Navigate("批量汉化");
      }
-     ImGui.BeginDisabled(Busy||confirm!=null);
+     if(asking.Count>0&&section!="浏览器组件"){
+      if(B("浏览器传来一张封面    ·    选一下给哪个模组"))Navigate("浏览器组件");
+     }
+     ImGui.BeginDisabled(Busy||confirm!=null||newsOpen);
      try{Content();}finally{ImGui.EndDisabled();}
     }catch(Exception e){message=e.Message;Wrap(e.Message);}
     
    }finally{ImGui.EndChild();}
    if(confirm!=null)ConfirmCard(anchor+Pt(nav+1,top+1),size-Pt(nav+2,top+footer+1));
+   else if(newsOpen)NewsCard(anchor+Pt(nav+1,top+1),size-Pt(nav+2,top+footer+1));
    var foot=anchor+Pt(nav,size.Y-footer);
    Line(foot,anchor+Pt(size.X-1,size.Y-footer),edge);
    string state=Busy?progress:message;
@@ -406,7 +411,7 @@ public sealed partial class Plugin{
   if(over)ImGui.SetTooltip("按住拖动窗口");
   Icon("Gem",p+Pt(18*u,h/2-18*u),36*u,gold);
   Label(p+Pt(64*u,h/2-F*.72f),"星匣",ink,F*1.2f,false,0,true);
-  if(nav>=205*u)Label(p+Pt(116*u,h/2-F*.42f),"1.3",muted,F*.84f);
+  if(nav>=205*u)Label(p+Pt(116*u,h/2-F*.42f),Ver,muted,F*.84f);
   for(int i=0;i<tabs.Length;i++){
    var start=p+Pt(nav+tw*i,1);var sz=Pt(tw-2,h-2);
    if(Hit("main"+i,start,sz,out var hover))Navigate(Pages13(i).First(a=>a.icon!="").title);
@@ -430,7 +435,7 @@ public sealed partial class Plugin{
  readonly HashSet<string> foldedGroups=new();
  void LeftMenu(Vector2 p,float width,float height){
   var g=Group();var pages=Pages13(g);
-  float foot=128*u,menuHeight=Math.Max(80*u,height-foot);
+  float foot=176*u,menuHeight=Math.Max(80*u,height-foot);
   At(p);
   ImGui.BeginChild("sideScroll",Pt(width-1,menuHeight),false,ImGuiWindowFlags.NoBackground);
   var origin=p;
@@ -481,6 +486,11 @@ public sealed partial class Plugin{
   Label(l+Pt(18*u,0),connected?(width<200*u?"已连接":"Penumbra 已连接"):"等待 Penumbra",ink,F*.88f,false,width-80*u);
   Label(l+Pt(18*u,24*u),currentName==""?"未选择合集":currentName,muted,F*.86f,false,width-86*u);
   At(p+Pt(width-46*u,66*u));if(IconButton("sync","RefreshCw","同步新模组",32*u))Open("","sync");
+  var sign=p+Pt(12*u,118*u);var area=Pt(width-24*u,50*u);
+  if(Hit("author14",sign,area,out var about14))Navigate("关于星匣");
+  if(about14){Rect(sign,area,panel,8*u);ImGui.SetTooltip("关于星匣，联系作者");}
+  Picture14(Art("mark"),sign+Pt(4*u,1*u),Pt(48*u,48*u));
+  Label(sign+Pt(60*u,(50*u-F)/2),"夏舍 · Xaes",about14?ink:muted,F,false,area.X-64*u);
  }
  string HomeSummary()=>list.Count+" 件模组"+(enabledCount<0?"":"   ·   角色已启用 "+enabledCount)+"   ·   收藏 "+cfg.Favorites.Count;
  void Content(){
@@ -504,6 +514,7 @@ public sealed partial class Plugin{
    case "免责声明":Disclaimer();break;
    case "目录与监听":Paths();break;
    case "提醒设置":AlertSettings();break;
+   case "浏览器组件":WebPage();break;
    case "外观主题":Themes();break;
    case "关于星匣":About();break;
    case "下载中心":Downloads();break;
@@ -541,13 +552,6 @@ public sealed partial class Plugin{
   }
   if(Switch("放大内容文字",ref cfg.Big))Save();
   Hint("玻璃主题使用半透明和渐变表现层次，不采样游戏画面。");
- }
- void About(){
-  Gold("星匣 1.3   /   夏舍 Xaes");
-  Wrap("GitHub   xiashe233/StarBridge");
-  Div();Hint("内置 Penumbra 桥接与 StarCore 本地处理程序。数据、封面、词库与备份保存在这里。");Wrap(data);
-  if(B("打开本地数据"))OpenDir(data);
-  if(B("查看新手教程"))Navigate("新手教程");
  }
 }
 

@@ -20,7 +20,7 @@
 | [排查显示异常](#检测与恢复) | 查明模组为什么没生效，处理冲突、补回缺失文件、还原译文、退回旧版或清理空间。 |
 
 **第一次使用**　[安装到卫月](#安装到卫月) · [选择翻译方式](#选择翻译方式) · [常用指令](#常用指令)  
-**星匣 1.3 正式版**　[使用说明](使用说明.md) · [源码构建](BUILD.md) · [GPL-3.0](LICENSE) ·　[下载与更新](https://github.com/xiashe233/StarBridge/releases) · [反馈问题](https://github.com/xiashe233/StarBridge/issues) · 夏舍 Xaes
+**星匣 1.4**　[使用说明](使用说明.md) · [源码构建](BUILD.md) · [GPL-3.0](LICENSE) ·　[下载与更新](https://github.com/xiashe233/StarBridge/releases) · [反馈问题](https://github.com/xiashe233/StarBridge/issues) · 夏舍 Xaes
 
 ## 安装到卫月
 

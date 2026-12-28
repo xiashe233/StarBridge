@@ -2,7 +2,7 @@
 from pathlib import Path
 import os,sys,json,zipfile,threading,shutil,uuid,re,tempfile,time,hashlib,urllib.request,io
 import manager12 as mgr, manage13 as plus
-import converter11,wardrobe11,recovery11
+import converter11,wardrobe11,recovery11,coat14
 import hub,engine,library as lib,artisan as art,swap,firstuse,bundle31,repair31
 from hub import read,encode,safe
 DATA=Path(os.environ['LOCALAPPDATA'])/'XaesStarBridge'/'StarCoffer3'
@@ -11,6 +11,7 @@ def init(data=DATA):
  DATA=engine.DATA=lib.DATA=data
  data.mkdir(exist_ok=True,parents=True)
  engine.init();engine.SMART=True
+ swap.extend(data/'首饰目录.json')
 stop=threading.Event()
 def emit(**obj):
  print(json.dumps(obj,ensure_ascii=False,separators=(',',':')),flush=True)
@@ -273,7 +274,7 @@ def install_selected(q,root,p,files,tag,info,flags):
  if warn:
   msg+='  '+warn[0][1]
   return dict(review=True,warning=True,changes=changes,reload=reloaded,pick=[x[0] for x in warn],results=results,added=out,msg=msg,**info)
- return dict(msg=msg,added=out,results=results,reload=reloaded,failed=not (out or reloaded))
+ return dict(msg=msg,added=out,results=results,reload=reloaded,failed=not (out or reloaded),whole=len(out)+len(reloaded)==len(files) and not errors)
 def dispatch(q):
  op=q['op']
  if op=='component':
@@ -373,7 +374,7 @@ def dispatch(q):
   for k,(md,m) in mods(root):
    try:
     profile=wardrobe11.classify(m)
-    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',**profile,smart=plus.labels(m),blurb=str(m.get("Description") or "")[:500],pic=displaypic(md.p.parent,m),bk=md.saved,left=len(md.select([False,True,True])),pending=[sum(1 for _ in md.select(f)) for f in ([True,False,False],[False,True,False],[False,False,True])],date=int(md.p.stat().st_ctime)))
+    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',**profile,raw=plus.originals(md).get(('Name',),''),site=art.website(m),smart=plus.labels(m),blurb=str(m.get("Description") or "")[:500],pic=displaypic(md.p.parent,m),bk=md.saved,left=len(md.select([False,True,True])),pending=[sum(1 for _ in md.select(f)) for f in ([True,False,False],[False,True,False],[False,False,True])],date=int(md.p.stat().st_ctime)))
    except Exception:continue
   return dict(cards=cards,msg=f'读取了 {len(cards)} 个可编辑模组')
  if op=='batchRepair':
@@ -419,6 +420,9 @@ def dispatch(q):
  if op=='upgradeInstalled':
   opts=build_options(q,[])
   return converter11.upgrade_installed(md,m,opts['game'],opts['tt'],report)
+ if op=='coat14':
+  require(len(ids)==1,'每次只能处理一个模组')
+  return dict(**coat14.switch(md,bool(q.get('on'))),reload=[ids[0]],refresh=True,coat=True)
  if op=='undo':return undo_copy(root,ids[0],q['marker'])
  if op in ('repairPreview','repair'):
   require(len(ids)==1,'每次只能修复一个模组')
@@ -426,8 +430,9 @@ def dispatch(q):
  if op=='detail':
   paths=art.resources(m)
   clashes=[other['Name'] for k,(_,other) in mods(root) if k not in ids and paths & art.resources(other)]
-  return dict(zh=plus.translations(md,ids[0]),**wardrobe11.classify(m,True),title=m['Name'],desc=str(m.get('Description') or '')[:4000],groups=[g['Name'] for g in m.get('Groups',[])],sources=labels(m),clashes=clashes[:24],total=len(paths),pic=displaypic(md.p.parent,m))
+  return dict(site=art.website(m),coat=coat14.state(md,m),zh=plus.translations(md,ids[0]),**wardrobe11.classify(m,True),title=m['Name'],desc=str(m.get('Description') or '')[:4000],groups=[g['Name'] for g in m.get('Groups',[])],sources=labels(m),clashes=clashes[:24],total=len(paths),pic=displaypic(md.p.parent,m))
  if op=='cover':
+  if q.get('onlyEmpty') and displaypic(md.p.parent,m):return dict(ignored=True)
   if 'capture' in q:
    value=q['capture']
    require(isinstance(value,str) and 0<len(value)<=8*1024**2,'截图大小不符，请重新拍摄')
@@ -444,6 +449,11 @@ def dispatch(q):
   dst=DATA/'我的封面'/(base+'-'+tag+'.jpg')
   lib.atom(dst,raw)
   lib.atom(dst.parent/(base+'.txt'),tag.encode('ascii'))
+  if q.get('discard'):
+   # A picture that was only written for this request, never one the user picked.
+   try:
+    if source.resolve().parent==(DATA/'临时封面').resolve():source.unlink()
+   except (OSError,AttributeError):pass
   return dict(msg='已将游戏截图设为个人封面' if 'capture' in q else '封面已保存',pic=str(dst),refresh=True)
  if op=='targets' or op=='move':
   src=q['src'];require(src in labels(m),'来源已变化，请重选')
@@ -451,7 +461,7 @@ def dispatch(q):
   opts=[('发型 '+h[1:],h) for h in art.hairtargets(m,src)] if hair else swap.targets(src)
   if op=='targets':
    if not hair:swap.check_compatibility(m,src)
-   return dict(targets=[x[0] for x in opts],**({} if hair else plus.recommendations(src,opts,plus.occupied(mods(root)))))
+   return dict(targets=[x[0] for x in opts],looks=[] if hair or src.startswith('dance:') else [x[1][2]+'/'+str(x[1][3]) for x in opts],**({} if hair else plus.recommendations(src,opts,plus.occupied(mods(root)))))
   dest=next((y for x,y in opts if x==q['target']),None)
   require(dest,'目标已变化，请重选')
   if q.get('freeOnly') and not hair:plus.validate_target(src,dest,mods(root))

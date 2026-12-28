@@ -1,18 +1,21 @@
-# 星匣 StarBridge 1.3.0.0 正式版源码与构建
+# 星匣 StarBridge 1.4.0.0 源码与构建
 
-维护者为夏舍 · Xaes。这里提供 1.3 正式版源码快照。普通用户请按仓库首页安装插件。
+维护者为夏舍 · Xaes。这里提供 1.4 源码快照。普通用户请按仓库首页安装插件。
 
 | 目录 | 用途 |
 | --- | --- |
 | src/StarBridge | 卫月界面、Penumbra 联动、监听、截图和操作流程 |
 | src/StarCore | 模组包处理、翻译、词库、修复与转换调度 |
+| browser | Edge 浏览器组件，用原网站图片当封面 |
+| assets | 作者标志 |
+| tests | 引擎自动检查 |
 | src/StarConvert | 调用本机 xivModdingFramework 的独立转换器 |
 
 本项目自有源码以 GNU GPL 第 3 版（GPL-3.0-only）提供，详见 [LICENSE](LICENSE)。不提供担保。第三方材料保留各自许可，见 [第三方说明](THIRD_PARTY_NOTICES.md)。
 
 ## 与发布版本的差异
 
-公开副本将关于页的个人联系方式改为公开仓库名称，将本机游戏默认路径改为可通过 FFXIV_GAME 环境变量覆盖的通用示例路径。构建脚本为公开目录结构重新整理。用户可在设置中手动选择 game 目录。仓库根目录有 icon.png 时自动复制，没有星徽时显示内置图标。
+公开副本将本机游戏默认路径改为可通过 FFXIV_GAME 环境变量覆盖的通用示例路径。构建脚本为公开目录结构重新整理。用户可在设置中手动选择 game 目录。仓库根目录有 icon.png 时自动复制，没有星徽时显示内置图标。
 
 ## 构建条件
 
@@ -33,6 +36,8 @@ py -3.12 -m venv .venv
 ```
 
 结果在 build/dist/StarBridge。每次构建会重建本地输出，请勿直接在正在运行的插件目录内构建。先用隔离的测试目录和模组副本验证。仅供本机测试的构建内容请勿直接提交。
+
+`.github/workflows/package.yml` 会在 GitHub 的 Windows 机器上自动打测试包，在 Actions 页面下载。其中 StarConvert.exe 沿用 1.3 发布包里的同一份，它的源码从 1.0 起没有改过。本机没有 TexTools 时也可以用 `-ConvertExe` 指定这份文件。
 
 官方译名库 `src/StarCore/ffnames.json` 由国服与国际服同编号的游戏数据表对照生成，来源为 GitHub 的 thewakingsands/ffxiv-datamining-cn 与 xivapi/ffxiv-datamining。构建脚本会一并打包。插件隐藏游戏界面时使用 FFXIVClientStructs，编译需允许 unsafe。
 

@@ -153,7 +153,7 @@ public sealed partial class Plugin {
  void EnableHere(string k,bool on){
   if(setForeign)throw new Exception("别的插件正在用临时设置控制这个模组，请先在 Penumbra 里关掉");
   if(setMine)throw new Exception("正在试穿，请先在试穿浮窗选保留或恢复");
-  SetActive(setCollection,k,on);if(on)MarkUsed(k);
+  SetActive(setCollection,k,on);if(on){MarkUsed(k);WatchClash(k);}
   SettingChanged(on?"已启用":"已停用");
  }
  void SettingsPanel(string k){

@@ -74,6 +74,9 @@ def cover(root,m):
    p=root/safe(name)
    if p.is_file() and p.resolve().is_relative_to(root.resolve()):return p
   except Exception:continue
+def website(m):
+ url=str(m.get('Website') or '').strip()
+ return url if len(url)<500 and re.fullmatch(r'https?://[^\s"<>\\^`{|}]+',url,re.I) else ''
 def health(mods,report,stop):
  bypath=collections.defaultdict(set);errors=[];rev=[];seen={};dup=[];size=0
  for i,(k,(md,m)) in enumerate(mods.items()):

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
-param([Parameter(Mandatory)][string]$DalamudDir,[Parameter(Mandatory)][string]$TexToolsDir,[Parameter(Mandatory)][string]$ReleaseZip,[string]$Python='python')
+param([Parameter(Mandatory)][string]$DalamudDir,[string]$TexToolsDir='',[Parameter(Mandatory)][string]$ReleaseZip,[string]$Python='python',[string]$ConvertExe='',[string]$RefDir="$PSHOME/ref")
 $ErrorActionPreference='Stop'
 $dal=(Resolve-Path -LiteralPath $DalamudDir).Path
-$tt=(Resolve-Path -LiteralPath $TexToolsDir).Path
+if(!$ConvertExe -and !$TexToolsDir){throw 'Give -TexToolsDir, or -ConvertExe with a ready StarConvert.exe'}
+if($TexToolsDir){$tt=(Resolve-Path -LiteralPath $TexToolsDir).Path}
 $zip=(Resolve-Path -LiteralPath $ReleaseZip).Path
 $py=(Get-Command $Python -CommandType Application|Select-Object -First 1).Source
 if((Get-FileHash -LiteralPath $zip).Hash -ne '221104DCF27562D979FA41A18BFEAF8561FAF2730A7EF907292874AA2741633D'){throw 'Expected v1.0.0.0 Release asset StarBridge.zip'}
@@ -22,7 +23,7 @@ try{
  }
 }finally{$archive.Dispose()}
 $libs=@('Dalamud','Dalamud.Bindings.ImGui','Dalamud.Bindings.ImGuizmo','Dalamud.Bindings.ImPlot','HexaGen.Runtime','FFXIVClientStructs','Lumina','Lumina.Excel','Newtonsoft.Json','Serilog')|ForEach-Object { "$dal/$_.dll" }|Where-Object {Test-Path -LiteralPath $_}
-$libs=@($libs)+@(Get-ChildItem "$PSHOME/ref/*.dll"|ForEach-Object {$_.FullName})
+$libs=@($libs)+@(Get-ChildItem "$RefDir/*.dll"|ForEach-Object {$_.FullName})
 $refs=[Microsoft.CodeAnalysis.MetadataReference[]]@($libs|ForEach-Object {[Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($_)})
 $trees=[Microsoft.CodeAnalysis.SyntaxTree[]]@(Get-ChildItem "$PSScriptRoot/src/StarBridge" -File -Filter *.cs | Where-Object {$_.Name -ne 'bridgeTest.cs'}| ForEach-Object {[Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText((Get-Content $_.FullName -Raw -Encoding UTF8),$null,$_.Name)})
 $opt=[Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions]::new([Microsoft.CodeAnalysis.OutputKind]::DynamicallyLinkedLibrary).WithAllowUnsafe($true)
@@ -37,12 +38,15 @@ $f.Dispose()
 
 
 Copy-Item "$PSScriptRoot/src/StarBridge/StarBridge.json" $out
-Copy-Item "$PSScriptRoot/使用说明.md" $out
+Copy-Item "$PSScriptRoot/使用说明.md","$PSScriptRoot/LICENSE","$PSScriptRoot/THIRD_PARTY_NOTICES.md" $out
+foreach($d in 'assets','browser'){if(Test-Path "$out/$d"){Remove-Item "$out/$d" -Recurse -Force};Copy-Item "$PSScriptRoot/$d" $out -Recurse}
 if(Test-Path -LiteralPath "$PSScriptRoot/icon.png"){Copy-Item "$PSScriptRoot/icon.png" $out}
+if($ConvertExe){Copy-Item -LiteralPath $ConvertExe "$resources/StarConvert.exe" -Force}else{
 $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 & $csc /nologo /utf8output "/reference:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\netstandard.dll" /target:exe /platform:x64 /optimize+ "/out:$resources\StarConvert.exe" "/reference:$tt\lib\xivModdingFramework.dll" "$PSScriptRoot\src\StarConvert\StarConvert.cs"
 if($LASTEXITCODE){throw 'StarConvert compilation failed'}
-Write-Output 'StarConvert compiled'
+}
+Write-Output 'StarConvert ready'
 $deps=& $py -c "import sysconfig;print(sysconfig.get_path('purelib'))"
 if($LASTEXITCODE){throw 'Missing Python'}
 Push-Location $base

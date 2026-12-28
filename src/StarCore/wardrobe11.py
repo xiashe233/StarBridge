@@ -12,8 +12,11 @@ gear = defaultdict(list)
 item_keys = {}
 for name,slot,model,variant,material,item_id in swap.GEAR:
     key = slot + ':' + model
-    gear[key].append((name,item_id,material))
+    gear[key].append((name,item_id,material,variant))
     item_keys[item_id] = key
+
+def model_of(key, variant):
+    return key.split(':')[1].lstrip('ea').lstrip('0') + '/' + str(variant)
 
 def classify(m, detail=False):
     paths = artisan.resources(m)
@@ -66,6 +69,6 @@ def classify(m, detail=False):
         for key in sorted(targets):
             slot=key.split(':')[0]
             rows=sorted(gear[key],key=lambda row:row[2] not in materials[key])
-            for name,item_id,material in rows:
-                result['wear'].append(dict(slot=SLOT_IDS[slot],id=item_id,name=name,part=SLOTS[slot],model=key))
+            for name,item_id,material,variant in rows:
+                result['wear'].append(dict(slot=SLOT_IDS[slot],id=item_id,name=name,part=SLOTS[slot],model=key,look=model_of(key,variant)))
     return result

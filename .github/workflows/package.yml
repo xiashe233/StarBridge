@@ -1,0 +1,62 @@
+name: 打测试包
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+          cache: pip
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: 准备依赖
+        run: |
+          $ErrorActionPreference='Stop'
+          pip install -r requirements.txt
+          if($LASTEXITCODE){throw 'pip'}
+          $t="$env:RUNNER_TEMP"
+          Invoke-WebRequest https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile "$t/dalamud.zip"
+          Expand-Archive "$t/dalamud.zip" "$t/dalamud"
+          $base='https://github.com/xiashe233/StarBridge/releases/download'
+          Invoke-WebRequest "$base/v1.0.0.0/StarBridge.zip" -OutFile "$t/r10.zip"
+          Invoke-WebRequest "$base/v1.3.0.0/StarBridge.zip" -OutFile "$t/r13.zip"
+          if((Get-FileHash "$t/r13.zip").Hash -ne '835AC3BFE1ADCE826A1F17273DF4F2A93533FBB8BC440777292E1DF4A1F4AA61'){throw 'Unexpected 1.3 release'}
+          Expand-Archive "$t/r13.zip" "$t/r13"
+      - name: 自动检查
+        run: python -X utf8 -m unittest discover -s tests
+      - name: 打包
+        run: |
+          $ErrorActionPreference='Stop'
+          $t="$env:RUNNER_TEMP"
+          $root=Split-Path (Get-Command dotnet).Source
+          $ref=Get-ChildItem "$root/packs/Microsoft.NETCore.App.Ref/10.*/ref/net10.0" | Select-Object -Last 1
+          ./build.ps1 -DalamudDir "$t/dalamud" -ReleaseZip "$t/r10.zip" -ConvertExe "$t/r13/StarCore/_internal/StarConvert.exe" -RefDir $ref.FullName
+      - name: 试运行引擎并核对文件
+        run: |
+          $ErrorActionPreference='Stop'
+          $out='build/dist/StarBridge'
+          foreach($f in 'StarBridge.dll','StarBridge.json','Icons.png','Lucide-LICENSE.txt','LICENSE','THIRD_PARTY_NOTICES.md','使用说明.md','icon.png','assets/logo-silver.png','assets/logo-blue.png','browser/manifest.json','StarCore/StarCore.exe'){if(!(Test-Path "$out/$f")){throw "缺少 $f"}}
+          $old=Get-ChildItem "$env:RUNNER_TEMP/r13" -Recurse -File | ForEach-Object {[IO.Path]::GetRelativePath("$env:RUNNER_TEMP/r13",$_.FullName)}
+          $new=Get-ChildItem $out -Recurse -File | ForEach-Object {[IO.Path]::GetRelativePath((Resolve-Path $out).Path,$_.FullName)}
+          Write-Output '1.3 有、这次没有的文件：'; $old | Where-Object {$_ -notin $new}
+          Write-Output '这次新增的文件：'; $new | Where-Object {$_ -notin $old}
+          python -X utf8 tests/smoke.py "$out/StarCore/StarCore.exe"
+          if($LASTEXITCODE){throw '引擎没有正常启动'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarBridge-1.4-测试包
+          path: build/dist/StarBridge
+          retention-days: 30

@@ -205,6 +205,9 @@ public sealed partial class Plugin {
   if(k==""||!list.ContainsKey(k)){Hint("模组已更新，请重新选择。");return;}
   Same();if(B("在 Penumbra 中查看"))Jump(k);
   Same();if(B("打开模组文件夹"))OpenDir(Path.Combine(path,k));
+  Same();ImGui.PushStyleColor(ImGuiCol.Text,danger);bool drop=B("删除");ImGui.PopStyleColor();
+  if(ImGui.IsItemHovered())ImGui.SetTooltip("从 Penumbra 和硬盘上删掉这个模组");
+  if(drop)DeleteMod(k);
   Gap(2);
   try{LoadModSettings(k);ReadModSettings(k);}
   catch(Exception e){setLive=false;setError="读不到这个模组的设置  "+Brief(e.Message,80);}
@@ -227,7 +230,8 @@ public sealed partial class Plugin {
    var root=path;
    ChooseFile("设置个人封面",f=>{if(root==path&&list.ContainsKey(k)&&!Busy)Run("cover",new JsonObject{{"file",f}},new[]{k});else message="当前状态已变化，请重新选择封面";},".png,.jpg,.jpeg,.webp");
   }
-  float bottom=origin.Y+size.Y+48*u;
+  At(origin+Pt(0,size.Y+56*u));if(CoverRow(k,size.X))return;
+  float bottom=origin.Y+size.Y+94*u;
   At(origin+Pt(size.X+22*u,0));ImGui.BeginGroup();
   try{
    var c=cards.GetValueOrDefault(k);
@@ -246,6 +250,7 @@ public sealed partial class Plugin {
    if(Primary("汉化此模组")){selection.Clear();selection.Add(k);trSearch="";Navigate("批量汉化");}
    if(detail["sources"] is JsonObject src&&src.Count>0){Same();if(B(ToolPage())){selection.Clear();selection.Add(k);Navigate(ToolPage());}}
    Same();if(B(cfg.Favorites.Contains(k)?"取消收藏":"收藏"))FlipFav(k);
+   if(CoatButton(k))return;
    if(B("为什么没生效？")){ScanConflict(k);Navigate("冲突处理");return;}
    if(ImGui.IsItemHovered())ImGui.SetTooltip("按角色实际合集检查穿戴、选项、缺失文件和覆盖关系");
    Same();if(CheckNeeds(k))return;
@@ -254,6 +259,7 @@ public sealed partial class Plugin {
    }
   }finally{ImGui.EndGroup();}
   At(Pt(origin.X,Math.Max(ImGui.GetItemRectMax().Y,bottom)+16*u));
+  CoverChoice(k);
   int options=setGroups.Count,wear=Arr(detail,"wear").Count;
   if(detailFor!=k){detailFor=k;detailTab=options>0||wear==0?0:1;}
   string[] names={"模组设置"+(options>0?"  "+setRoots.Count(g=>Shown(g,false)):""),"试穿"+(wear>0?"  "+wear:""),"作者说明","分类与更多"};

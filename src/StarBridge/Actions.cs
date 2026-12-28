@@ -19,7 +19,7 @@ public sealed partial class Plugin {
   if(!cfg.Favorites.Remove(k))cfg.Favorites.Add(k);Save();
  }
  void ToggleOne(string k,bool enabled){
-  var col=current;EnsureCollection(col);Toggle(k,enabled);if(enabled)MarkUsed(k);Notice((enabled?"已启用  ":"已停用  ")+list[k]+"  ·  "+currentName);
+  var col=current;EnsureCollection(col);Toggle(k,enabled);if(enabled){MarkUsed(k);WatchClash(k);}Notice((enabled?"已启用  ":"已停用  ")+list[k]+"  ·  "+currentName);
  }
  void SplitOptions(){
   var groups=Arr(detail,"groups");if(groups.Count==0)return;
@@ -28,6 +28,7 @@ public sealed partial class Plugin {
    Same();Wrap(groups[i].ToString());
   }
  }
+ List<JsonNode> targetRows=new();
  void Workshop(){
   Selected();Wrap("勾选一个模组，读取可换的同部位装备、舞蹈或同族发型。不会解锁新动作。");
   if(selection.Count!=1)return;
@@ -47,12 +48,14 @@ public sealed partial class Plugin {
   if(source==""||!Matches(source))return;
   FreePanel(k);
   Gold("目标搜索  ·  "+Str(sources,source));if(Edit("target",ref targetQuery,0,100))targetPage=0;
-  var results=targets.Select(x=>x.ToString()).Where(x=>x.Contains(targetQuery,StringComparison.OrdinalIgnoreCase)).ToList();
+  var results=Folded(targetRows,x=>Str(x,"look"),_=>false,targetQuery==""?null:x=>Str(x,"name").Contains(targetQuery,StringComparison.OrdinalIgnoreCase),openLooks);
   if(results.Count==0){Hint("没有匹配的目标，可试试装备编号或名称中的一个词。");return;}
   Pager("move",ref targetPage,results.Count,9);int idx=0;
-  foreach(string t in results.Skip(targetPage*9).Take(9)){
-   if(Mini("生成副本##t"+idx++))Ask("将副本换到 "+t+"，保留原包。完成后请关闭原版再启用副本。",()=>Run("move",new JsonObject{{"src",source},{"target",t}},new[]{k}));
-   Same();Wrap(t);
+  foreach(var row in results.Skip(targetPage*9).Take(9)){
+   string t=Str(row.Row,"name");
+   int act=FoldLine("t"+idx++,row,"",t,"生成副本","把这个模组另做一份，换到 "+t,false,"");
+   if(act==2)return;
+   if(act==1)Ask("将副本换到 "+t+"，保留原包。完成后请关闭原版再启用副本。",()=>Run("move",new JsonObject{{"src",source},{"target",t}},new[]{k}));
   }
  }
  void Packing(){

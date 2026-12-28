@@ -41,7 +41,7 @@ public sealed partial class Plugin {
  }
  void Alert(Receipt r){
   r.Time=DateTime.Now.ToString("MM/dd HH:mm");r.Root=path;
-  if(r.Kind!="ask"){
+  if(r.Kind is not ("ask" or "clash")){
    cfg.Receipts.Insert(0,r);
    if(cfg.Receipts.Count>100)cfg.Receipts.RemoveRange(100,cfg.Receipts.Count-100);
    unread++;logRows=null;
@@ -103,7 +103,7 @@ public sealed partial class Plugin {
   r.Title=Str(v,"updated")!=""?"已更新 · 原版已备份":!registered?"装好了文件，但 Penumbra 读不了":copy?"已生成并登记副本":count==0?"安装成功":count<total?"已安装，部分汉化":"安装并汉化成功";
   r.Detail=copy?"请检查新副本的替换目标":count>0?(mode=="api"?"API ":"本地")+"汉化 "+count+(count<total?" / "+total:"")+" 项":Str(v,"reason","已保留原文");
   if(registered){
-   recentlySeen.Add(folder);
+   recentlySeen.Add(folder);WebInstalled(folder,source);
    var on=EnabledNow(folder);
    r.Context=(currentName.Length>0?currentName:"当前合集")+"    ·    "+(on==true?"已启用":on==false?"未启用":"尚未读取启用状态");
    if(count>0)r.Detail="已加入 Penumbra，"+r.Detail;
@@ -145,7 +145,7 @@ public sealed partial class Plugin {
     receiptStart=Environment.TickCount64;
    }
    Line(a+Pt(24*u,197*u),a+Pt(size.X-24*u,197*u),edge);
-   string cta=r.Kind switch{"ask"=>"去下载中心确认","missing"=>"看看怎么办","error"=>"查看安装记录","demo"=>"结束演示",_=>"查看安装记录"};
+   string cta=r.Kind switch{"ask"=>"去下载中心确认","missing"=>"看看怎么办","error"=>"查看安装记录","clash"=>"看看怎么处理","demo"=>"结束演示",_=>"查看安装记录"};
    At(a+Pt(24*u,212*u));
    if(r.Kind=="done"){
     // Closing is the X above, so both buttons can lead somewhere.
@@ -158,7 +158,7 @@ public sealed partial class Plugin {
     close=true;
     if(r.Kind!="demo"){
      Show();if(ask)ShowPendingFile(r.File);else if(r.Kind is "missing" or "error"){logTab=1;logDetails=false;logRows=null;}
-     Navigate(ask?"下载中心":"安装记录");
+     Navigate(ask?"下载中心":r.Kind=="clash"?"冲突处理":"安装记录");
     }
    }
    }
@@ -185,7 +185,7 @@ public sealed partial class Plugin {
   foreach(var group in cfg.Receipts.Where(r=>r.Kind!="group"&&r.Kind!="demo"&&(r.Root==path||path=="")).GroupBy(r=>r.Name)){
    var all=group.ToList();var last=all[0];
    string folder=all.Select(r=>r.Folder).FirstOrDefault(f=>f!=""&&list.ContainsKey(f))??all.Select(r=>r.Folder).FirstOrDefault(f=>f!="")??"";
-   var state=folder!=""&&list.ContainsKey(folder)?LogState.Ready
+   var state=folder!=""&&list.ContainsKey(folder)&&(!connected||File.Exists(Path.Combine(path,folder,"meta.json")))?LogState.Ready
     :folder!=""&&connected&&Directory.Exists(Path.Combine(path,folder))?LogState.Unread
     :folder!=""&&connected?LogState.Gone
     :last.Kind=="dup"?LogState.Skipped:LogState.Failed;
@@ -250,8 +250,10 @@ public sealed partial class Plugin {
   bool trouble=row.State is LogState.Unread or LogState.Failed;
   // The reason gets a line of its own only when the user has to act on it.
   bool lost=row.State==LogState.Unread&&!File.Exists(Path.Combine(path,row.Folder,"meta.json")),still=row.Last.File!=""&&File.Exists(row.Last.File);
+  bool synced=lost&&Risk()!=null;
   string why=row.State switch{
-   LogState.Unread when lost=>"文件装好以后，又被别的程序删掉了一部分，重新登记没有用。先关掉可能动它的插件（例如同步插件），再用原包重装。",
+   LogState.Unread when synced=>"Penumbra 的默认导出目录和模组文件夹重叠了，同步器清理时可能把模组一起删掉。\n"+RiskSteps,
+   LogState.Unread when lost=>"文件装好以后，又被别的程序删掉了，重新登记没有用。看看杀毒软件有没有拦截，把模组文件夹加进信任，再用原包重装。",
    LogState.Unread=>"文件已经在模组目录里，但 Penumbra 读取时出错，所以列表里没有它。具体原因在 Penumbra 的 Management → Broken Mods。",
    LogState.Failed=>row.Last.Detail+(row.Last.Detail.EndsWith("。")?"":"。")+(row.Last.File==""||still?"":"原包已经不在了，请重新下载后再装。"),_=>""};
   float text=w-(trouble?300:236)*u;
@@ -265,7 +267,7 @@ public sealed partial class Plugin {
    ImageBox(Str(cards.GetValueOrDefault(row.Folder),"pic",row.Last.Pic),p+Pt(9*u,9*u),Pt(70*u,48*u),6*u,row.State==LogState.Ready?"Shirt":"FileArchive",note:false);
    Label(p+Pt(94*u,10*u),row.Name,ink,F,false,text,true);
    var (icon,word,tint)=row.State switch{
-    LogState.Ready=>("CircleCheck","已装好",good),LogState.Unread=>("TriangleAlert",lost?"装好后文件丢了":"Penumbra 读不了",danger),
+    LogState.Ready=>("CircleCheck","已装好",good),LogState.Unread=>("TriangleAlert",synced?"模组文件可能被同步器删掉了":lost?"装好后文件丢了":"Penumbra 读不了",danger),
     LogState.Failed=>("TriangleAlert","没装上",danger),LogState.Gone=>("CircleAlert","已经从模组目录删除",muted),_=>("CircleAlert","跳过了，之前装过同一个包",muted)};
    Icon(icon,p+Pt(94*u,35*u),18*u,tint);
    string zh=row.State==LogState.Ready?Translated(row):"";
@@ -285,12 +287,12 @@ public sealed partial class Plugin {
     if(over&&!hot)ImGui.SetTooltip("查看详情与试穿");
     right-=56*u;
    }else if(row.State==LogState.Unread){
-    At(p+Pt(right-100*u,14*u));if(WideButton("again",lost?still?"重新安装":"重新选择":"再试一次","",100*u,true,38)){
+    At(p+Pt(right-100*u,14*u));if(WideButton("again",lost?still?"用原包重装":"重新选择":"再试一次","",100*u,true,38)){
      if(!lost)Register(row.Folder);else{if(still)SchedulePackage(row.Last.File,true);Navigate("下载中心");return true;}
     }
     At(p+Pt(right-100*u,size.Y-4*u-F*1.6f));
-    if(whyH>0&&Hit("folder",P(),Pt(100*u,F*1.5f),out var h2))OpenDir(Path.Combine(path,row.Folder));
-    else if(whyH>0)Label(p+Pt(right-50*u,size.Y-F*1.15f),"打开文件夹",ImGui.IsItemHovered()?ink:gold,F*.9f,true);
+    if(whyH>0&&Hit("folder",P(),Pt(100*u,F*1.5f),out var h2)){if(synced)OpenPenumbraSettings();else OpenDir(Path.Combine(path,row.Folder));}
+    else if(whyH>0)Label(p+Pt(right-50*u,size.Y-F*1.15f),synced?"Penumbra 设置":"打开文件夹",ImGui.IsItemHovered()?ink:gold,F*.9f,true);
     right-=114*u;
    }else if(row.State==LogState.Failed){
     At(p+Pt(right-100*u,14*u));

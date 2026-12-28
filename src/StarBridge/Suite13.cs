@@ -155,7 +155,7 @@ public sealed partial class Plugin {
   var b=a+Pt(half+gap*1.6f,0);
   if(HomeTitle(b,half,"需要处理","查找功能")){pageQuery="";pageFocus=true;ImGui.OpenPopup("pages31");}
   PageFinder(b+Pt(half,30*u));
-  int missing=diagnosis==null?-1:Arr(diagnosis,"missing").Count,clash=conflicts12==null?-1:Arr(conflicts12,"groups").Count;
+  int missing=diagnosis==null?-1:Arr(diagnosis,"missing").Count,clash=conflicts12==null?-1:OpenClashes().Count;
   int failed=LogRows().Count(r=>r.State is LogState.Unread or LogState.Failed);
   var todo=new List<(string text,string value,bool urgent,string icon,Action go)>{
    ("待确认的下载",PendingDownloads==0?"没有":PendingDownloads+" 个",PendingDownloads>0,"Download",()=>Navigate("下载中心")),
@@ -201,7 +201,7 @@ public sealed partial class Plugin {
  void FreePanel(string k){
   if(targets.Count==0||!source.Contains(':'))return;
   Gold("智能分配   ·   来源有 "+occupied13+" 件占用   /   可推荐 "+freeTargets.Length+" 个目标");
-  Hint("按可读模组的所有选项排除已用目标。共用模型和特殊分组可能遗漏。"+(source.StartsWith("dance:")?(danceKnown?"仅推荐普通或已解锁动作。":"无法确认解锁，暂只推荐普通动作。"):""));
+  Hint("推荐的都没有模组在用，名字也好搜。原来的模组不动，会另做一份副本。共用模型和特殊分组可能遗漏。"+(source.StartsWith("dance:")?(danceKnown?"仅推荐普通或已解锁动作。":"无法确认解锁，暂只推荐普通动作。"):""));
   if(freeTargets.Length==0)return;
   var src=source;
   void Create(string dest)=>Ask("生成副本并改到「"+dest+"」？保留原版，请在确认试穿效果后自行切换。",()=>Run("move",new JsonObject{{"src",src},{"target",dest},{"freeOnly",true}},new[]{k}));

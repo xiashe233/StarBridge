@@ -42,12 +42,16 @@ public sealed partial class Plugin {
     byte slot=type=="Finger"?(byte)12:slotNames.FirstOrDefault(x=>x.Value==type).Key;
     if(slot==0||Member(Member(value,"ItemId"),"Id") is not uint id||id==0||!seen.Add(id))continue;
     string name=Member(value,"Name") as string;
-    items.Add(new JsonObject{{"slot",(int)slot},{"part",partNames[slot]},{"name",string.IsNullOrWhiteSpace(name)?label:name},{"id",id}});
+    items.Add(new JsonObject{{"slot",(int)slot},{"part",partNames[slot]},{"name",string.IsNullOrWhiteSpace(name)?label:name},{"id",id},{"look",LookOf(value)}});
    }
    if(items.Count==0)return;
    detail["wear"]=items;
    fromPenumbra=true;
   }catch(Exception e){log.Debug(e,"无法读取 Penumbra 改动装备，使用本地目录");}
+ }
+ static string LookOf(object item){
+  var model=Member(Member(item,"PrimaryId"),"Id");var kind=Member(Member(item,"Variant"),"Id");
+  return model==null||kind==null?"":model+"/"+kind;
  }
  HashSet<string> worn=new();
  bool outfitRead;
@@ -162,8 +166,10 @@ public sealed partial class Plugin {
    if(existing==null)ActivateForTrial(trial);
    foreach(var target in pieces){
     var currentPiece=before[target.Slot];
-    var original=trial.Changes.TryGetValue(target.Slot,out var last)&&last.after==currentPiece?last.before:currentPiece;
-    var next=currentPiece with {Id=target.Id};
+    bool again=trial.Changes.TryGetValue(target.Slot,out var last)&&last.after==currentPiece;
+    var original=again?last.before:currentPiece;
+    // Dyes picked during this trial stay when another item of the same slot is tried.
+    var next=currentPiece with {Id=target.Id};if(cfg.ClearDye&&!again)next=next with {First=0,Second=0};
     Wear(next);
     prior.Add(currentPiece);
     trial.Changes[target.Slot]=(original,next);
@@ -258,25 +264,18 @@ public sealed partial class Plugin {
    Same();Hint("同部位优先用已试穿的款式，其余取第一件。");
   }
   if(wear.Count>8&&FindBox("wearQuery",ref wearSearch,"按装备名、部位或编号搜索",W()))wearPage=0;
-  var rows=groups.SelectMany(g=>g).Where(row=>wearSearch==""||
+  bool Trying(JsonNode row){var t=WearTarget(row);return fitting?.Mod==k&&fitting.Changes.TryGetValue(t.Slot,out var pair)&&pair.after.Id==t.Id;}
+  var rows=Folded(groups.SelectMany(g=>g),row=>Str(row,"look")==""?"":Str(row,"slot")+":"+Str(row,"look"),Trying,wearSearch==""?null:row=>
     Str(row,"name").Contains(wearSearch,StringComparison.OrdinalIgnoreCase)||
-    Str(row,"part").Contains(wearSearch)||Str(row,"id").Contains(wearSearch)).ToArray();
+    Str(row,"part").Contains(wearSearch)||Str(row,"id").Contains(wearSearch),openLooks).ToArray();
   if(rows.Length==0){Hint("没有匹配的装备。");return;}
   if(rows.Length>8)Pager("wearList",ref wearPage,rows.Length,8);
   else wearPage=0;
   foreach(var row in rows.Skip(wearPage*8).Take(8)){
-   var target=WearTarget(row);
-   bool activeNow=fitting?.Mod==k&&fitting.Changes.TryGetValue(target.Slot,out var pair)&&pair.after.Id==target.Id;
-   var pos=P();var size=Pt(W(),44*u);
-   bool clicked=Hit("wear/"+target.Slot+"/"+target.Id,pos,size,out var hover);
-   Paint(pos,size,activeNow||hover?active:panel,8*u);
-   Icon(activeNow?"CircleCheck":"Shirt",pos+Pt(13*u,11*u),22*u,activeNow?good:muted);
-   float top=(size.Y-F)/2;
-   Label(pos+Pt(46*u,top),Str(row,"part"),muted,F);
-   Label(pos+Pt(123*u,top),Str(row,"name"),ink,F,false,size.X-238*u);
-   Label(pos+Pt(size.X-87*u,top),activeNow?"试穿中":"试穿",activeNow?good:gold,F);
-   if(hover)ImGui.SetTooltip(Str(row,"name")+"  #"+target.Id+"  ·  用 Glamourer 试穿");
-   if(clicked)StartFit(k,new[]{target});
+   var target=WearTarget(row.Row);bool on=Trying(row.Row);string name=Str(row.Row,"name");
+   int act=FoldLine("wear/"+target.Slot+"/"+target.Id+(row.Child?"/c":""),row,Str(row.Row,"part"),name,on?"试穿中":"试穿",name+"  #"+target.Id+"  ·  用 Glamourer 试穿",on,"Shirt");
+   if(act==1)StartFit(k,new[]{target});
+   if(act!=0)return;
   }
  }
  void FittingWindow(){
@@ -296,6 +295,8 @@ public sealed partial class Plugin {
     Same();if(B("下一件")){AdjacentFit(1);return;}
     Same();if(B("存为搭配")){selection.Clear();selection.Add(k);Show();Navigate("搭配方案");}
    }
+   CoatHint(k);
+   DyePanel();
    if(Primary("恢复原样")){FinishFit(false);return;}
    Same();if(B("保留穿搭")){
     var expected=fitting;
@@ -333,6 +334,7 @@ public sealed partial class Plugin {
   Gold(glamourStatus==""?"正在检测 Glamourer":glamourStatus);
   if(Switch("试穿时允许临时启用模组",ref cfg.AllowTemporary))Save();
   if(Switch("试穿和恢复后重绘自己",ref cfg.TryRedraw))Save();
+  if(Switch("试穿时自动清除染色",ref cfg.ClearDye))Save();
   if(Switch("切换模组后自动重绘自己",ref cfg.AutoRedraw))Save();
   if(Switch("隐藏游戏界面或进入拍照模式时，星匣仍然显示",ref cfg.StayVisible))Save();
   Hint("临时设置作用于角色所在的 Penumbra 合集。试穿时可随时恢复，也可保留外观。");

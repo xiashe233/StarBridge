@@ -142,7 +142,7 @@ public sealed partial class Plugin {
     var slot=item.Slot;
     if(r.After.TryGetValue(slot,out var past)&&past!=before[slot])r.Original[slot]=before[slot];
     if(!r.After.ContainsKey(slot))r.Original[slot]=before[slot];
-    var piece=before[slot] with{Id=item.Id};Wear(piece);r.After[slot]=piece;r.Owners[slot]=k;
+    var piece=before[slot] with{Id=item.Id};if(cfg.ClearDye&&!(r.After.TryGetValue(slot,out var kept)&&kept==before[slot]))piece=piece with{First=0,Second=0};Wear(piece);r.After[slot]=piece;r.Owners[slot]=k;
    }
    MarkUsed(k);message="正在试穿 "+list.GetValueOrDefault(k,k);
   }finally{

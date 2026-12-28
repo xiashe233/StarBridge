@@ -16,7 +16,7 @@ public sealed partial class Plugin {
  record ModState(bool On,int Priority,Dictionary<string,List<string>> Options,bool Inherited,bool Temp=false);
  void Clear12(){
   conflicts12=duplicates12=vault12=null;scanStates.Clear();quickOpen=false;
-  updateStates.Clear();dressUndo=null;lastDress.Clear();lastPriority=null;diagKey="";previous.Clear();
+  updateStates.Clear();dressUndo=null;lastDress.Clear();lastEdit=null;clashCheck=quietClash="";diagKey="";previous.Clear();
  }
  (Guid id,string name) ActorCollection(){
   EnsureConnection();
@@ -50,7 +50,7 @@ public sealed partial class Plugin {
  }
  void Accept12(string op,JsonObject r){
   switch(op){
-   case "conflict12":conflicts12=r;conflictsPage=0;break;
+   case "conflict12":conflicts12=r;conflictsPage=0;showIgnored=false;if(quietClash!=""){var fresh=quietClash;quietClash="";TellClash(fresh);return;}break;
    case "dupes12":duplicates12=r;dupesPage=0;break;
    case "vault12":vault12=r;vaultPage=0;break;
    case "lookpic":
@@ -148,78 +148,6 @@ public sealed partial class Plugin {
   }
   conflicts12=null;
   Run("conflict12",new JsonObject{{"target",target},{"states",J(scanStates.ToDictionary(p=>p.Key,p=>new{on=p.Value.On,priority=p.Value.Priority,options=p.Value.Options,temp=p.Value.Temp}))}},Array.Empty<string>());
- }
- record PriorityEdit(Guid Id,ulong Actor,string Key,ModState Prev,int Set);
- PriorityEdit lastPriority;
- void Prefer(JsonArray items,string k){
-  var id=scannedCollection;var who=scannedActor;
-  var before=scanStates[k];int top=items.Max(v=>scanStates[Str(v,"key")].Priority);
-  if(top==int.MaxValue)throw new Exception("已经达到最高优先级，请先在 Penumbra 调低其他模组");
-  int next=top+1;
-  if(items.Any(x=>Yes(x,"temp")))throw new Exception("先结束临时设置或试穿");
-  Ask("将「"+list.GetValueOrDefault(k,k)+"」在「"+conflictCollection+"」中的优先级从 "+before.Priority+" 调到 "+next+"？会影响整件模组和共用合集的角色。",()=>{
-   CheckActor(id,who);
-   if(fitting!=null)throw new Exception("请先结束试穿");
-   foreach(var v in items){
-    string name=Str(v,"key");var state=Effective(id,name);
-    if(!state.On||state.Priority!=scanStates[name].Priority||!SameOptions(state.Options,scanStates[name].Options))throw new Exception("选项或优先级已变化，请重新检查");
-   }
-   Priority(id,k,next);lastPriority=new(id,who,k,before,next);Redraw(false,true);ScanConflict(diagKey);
-  });
- }
- void UndoPriority(){
-  var item=lastPriority;CheckActor(item.Id,item.Actor);
-  var now=Effective(item.Id,item.Key);
-  if(now.Priority!=item.Set||now.On!=item.Prev.On||!SameOptions(now.Options,item.Prev.Options))throw new Exception("设置已变化，请在 Penumbra 核对");
-  if(item.Prev.Inherited)Inherit(item.Id,item.Key);else Priority(item.Id,item.Key,item.Prev.Priority);
-  lastPriority=null;Redraw(false,true);ScanConflict(diagKey);
- }
- void ConflictPanel(){
-  if(Primary("检查角色当前冲突"))ScanConflict("");
-  Same();if(B("重绘自己"))Redraw(false);
-  if(lastPriority!=null){Same();if(B("撤销上次优先级"))UndoPriority();}
-  if(!connected){Wrap("请检查 Penumbra 是否启用，模组目录是否可访问。");return;}
-  Hint("按角色合集和已选资源比较，优先级越高越靠前。并列时无法判定胜者。特殊分组和其他插件的临时覆盖可能影响结果。");
-  if(conflicts12==null)return;
-  var id=scannedCollection;var who=scannedActor;
-  Gold("角色合集   "+conflictCollection+"    ·    "+Str(conflicts12,"msg"));
-  var target=Str(conflicts12,"target");
-  if(target!=""){
-   var state=scanStates[target];Div();Gold(list.GetValueOrDefault(target,target));
-   Wrap(state.On?"已在角色合集中启用":"未在角色合集中启用，请先开启。");
-   if(!state.On&&B("在角色合集中启用")){
-    Ask("启用到「"+conflictCollection+"」？同合集角色也会生效。",()=>{CheckActor(id,who);SetActive(id,target,true);ScanConflict(target);});
-   }
-   Wrap(diagGear);
-   var models=Arr(conflicts12,"models").Select(x=>x.ToString()).ToList();
-   Hint(models.Count==0||diagRace==""?"种族与性别无法可靠判断，请对照作者说明。":models.Contains(diagRace)?"发现匹配当前种族与性别的模型。":"未找到对应种族和性别的独立模型，可能使用共用模型，请核对作者说明。");
-   int count=conflicts12["absentCount"].GetValue<int>();
-   if(count>0){
-    Gold("当前选项缺少 "+count+" 个文件");
-    foreach(var rel in Arr(conflicts12,"absent").Take(3))Wrap(rel.ToString());
-    if(B("进入体检查找原包")){Navigate("模组体检");Run("health",null,Array.Empty<string>());}
-   }else Hint("已识别的选项没有缺少引用文件。");
-   if(B("返回详情试穿"))Inspect(target);Same();if(B("在 Penumbra 中查看"))Jump(target);
-  }
-  var groups=Arr(conflicts12,"groups");
-  if(groups.Count==0){Div();Wrap("未检测到已选资源重叠。仍不生效时请核对模组要求，尝试重绘自己。");return;}
-  if(groups.Count>1)Pager("active12",ref conflictsPage,groups.Count,1);
-  var group=groups[conflictsPage];var items=Arr(group,"items");
-  Div();Gold("这些模组共用 "+Str(group,"count")+" 条资源路径");Hint(Str(group,"path"));
-  int max=scanStates[Str(items[0],"key")].Priority;
-  bool tied=scanStates[Str(items[1],"key")].Priority==max;
-  foreach(var row in items){
-   var k=Str(row,"key");var state=scanStates[k];
-   ImGui.PushID("active:"+k);
-   try{
-    string status=state.Priority<max?"可能被覆盖":tied?"优先级相同":"预计优先生效";
-    Wrap(status+"  ·  "+state.Priority+"   "+list.GetValueOrDefault(k,k)+(state.Temp?"（临时）":""));
-    if((state.Priority<max||tied)&&B("优先使用"))Prefer(items,k);
-    if(state.Priority<max||tied)Same();
-    if(B("换到其他目标")){Inspect(k,true);}
-    Same();if(B("查看选项"))Jump(k);
-   }finally{ImGui.PopID();}
-  }
  }
  void DuplicatePanel(){
   if(Primary("扫描重复模组")){duplicates12=null;Run("dupes12",null,Array.Empty<string>());}

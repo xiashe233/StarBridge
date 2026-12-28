@@ -47,6 +47,11 @@ public sealed partial class Plugin {
   public HashSet<string> Favorites=new();
   public Dictionary<string,string> Tags=new();
   public Dictionary<string,List<Item>> Looks=new();
+  public bool DeletePack,RiskSeen,ClearDye=true,ClashAlert=true;
+  public int WebCover,WebPort;
+  public string WebKey="",SeenVersion="";
+  public HashSet<string> IgnoredClash=new();
+  public Dictionary<string,WebMod> Web=new();
  }
  static readonly JsonSerializerOptions json=new(){IncludeFields=true};
  Prefs cfg=new();
@@ -75,9 +80,10 @@ public sealed partial class Plugin {
   data=Path.Combine(dir,"StarCoffer3");Directory.CreateDirectory(data);
   prefs=Path.Combine(data,"插件设置.json");
   exe=Path.Combine(pi.AssemblyLocation?.DirectoryName??AppContext.BaseDirectory,"StarCore","StarCore.exe");
+  bool upgraded=File.Exists(prefs);
   string lastGood=Path.Combine(data,"插件设置.上次可用.json");
   if(File.Exists(prefs)){
-   string previous=Path.Combine(data,"插件设置.升级1.3前.json");
+   string previous=Path.Combine(data,"插件设置.升级1.4前.json");
    if(!File.Exists(previous))try{File.Copy(prefs,previous);}catch(Exception ex){log.Debug(ex,"保存旧设置副本失败");}
   }
   if(File.Exists(prefs)){
@@ -96,7 +102,9 @@ public sealed partial class Plugin {
   }
   if(!cfg.SilverLook){cfg.SilverLook=true;cfg.Theme=2;}
   if(cfg.Theme is <0 or >2)cfg.Theme=2;
-  cfg.Dresses??=new();cfg.Receipts??=new();
+  cfg.Dresses??=new();cfg.Receipts??=new();cfg.IgnoredClash??=new();cfg.Web??=new();cfg.WebKey??="";cfg.SeenVersion??="";
+  if(cfg.Archive)cfg.DeletePack=false;
+  CheckNews(upgraded);ClearCoverTemp();
   if(cfg.Translate<0||cfg.Translate>2)cfg.Translate=0;
   watch=cfg.WatchDownloads&&!string.IsNullOrWhiteSpace(cfg.Drop);
   if(!cfg.Ready)section="新手教程";
@@ -116,7 +124,7 @@ public sealed partial class Plugin {
   catch(Exception e){message="设置未保存  "+e.Message;}
  }
  void Stop(){
-  disposed=true;EndPhoto();titleFace?.Dispose();modelCancel?.Cancel();token=pass=reviewPW="";Save();dialogs?.Reset();
+  disposed=true;web?.Dispose();web=null;EndPhoto();titleFace?.Dispose();modelCancel?.Cancel();token=pass=reviewPW="";Save();dialogs?.Reset();
   // A child finishes atomic writes on its own if the UI is unloaded.
  }
  void Show(){folded=false;opened=true;refresh=0;}
@@ -181,7 +189,7 @@ public sealed partial class Plugin {
     msg+="  已登记 "+title;
     var marker=Path.Combine(path,folder,".star-install");
     if(File.Exists(marker)&&new FileInfo(marker).Length==32&&!Link(marker))undo[folder]=File.ReadAllText(marker);
-    if(enable){EnsureCollection(expected);Toggle(folder,true);msg+="  已启用";}
+    if(enable){EnsureCollection(expected);Toggle(folder,true);WatchClash(folder);msg+="  已启用";}
    }catch(Exception ex){msg+="  "+ex.Message;}
   }
  }
@@ -247,7 +255,9 @@ public sealed partial class Plugin {
   if(j.Root!=path&&op is not ("word" or "detect" or "check" or "test" or "balance")&&!(j.Root==""&&op is "probe" or "inspect" or "discard")){Notice("模组根目录已切换，请检查上一目录的任务结果");return;}
   var msg=Str(r,"msg");
   if(r.ContainsKey("error")){
-   if(op=="detail")queuedFit="";
+   if(op=="detail")queuedFit=wantSource="";
+   if(op=="conflict12")quietClash="";
+   Fault(op+"  "+Str(r,"error"));
    string fail=(j.File.Length>0?Path.GetFileName(j.File)+"  ":"")+Str(r,"error");
    if(op is "library" or "detect"){message=fail;return;}
    if(op=="cost")prebill=false;if(op=="detail")roomQueue="";if(op=="recognize13")probe13=null;
@@ -280,11 +290,11 @@ public sealed partial class Plugin {
     if(roomQueue==focus){ReceiveRoom(focus);return;}
     if(chooseTarget){
      selection.Clear();selection.Add(focus);Navigate(ToolPage());
-     if(detail["sources"] is JsonObject candidates&&candidates.Count==1&&candidates.First().Key.Contains(':')){
-      source=candidates.First().Key;freeTargets=Array.Empty<string>();Run("targets",new JsonObject{{"src",source}},new[]{focus});
+     if(detail["sources"] is JsonObject candidates&&(candidates.ContainsKey(wantSource)||candidates.Count==1&&candidates.First().Key.Contains(':'))){
+      source=candidates.ContainsKey(wantSource)?wantSource:candidates.First().Key;freeTargets=Array.Empty<string>();Run("targets",new JsonObject{{"src",source}},new[]{focus});
      }
     }else Navigate("模组详情");
-    chooseTarget=false;AutoFit(focus);return;
+    chooseTarget=false;wantSource="";AutoFit(focus);return;
    case "word":words=Arr(r,"words");wordText=msg;wordPage=0;message=msg;return;
    case "backupList":backupRows=Arr(r,"backups");backupPage=0;break;
    case "upgradeMany":
@@ -299,7 +309,8 @@ public sealed partial class Plugin {
     repairMod="";diagnosis=null;healthText=msg;lines=new();
     foreach(var entry in Arr(r,"details"))LogRepair(entry.ToString());
     LogRepair(msg);repairSummary=msg;break;
-   case "targets":ReadFree(r);targetPage=0;targets=Arr(r,"targets");targetPage=0;targetQuery="";return;
+   case "targets":ReadFree(r);targetPage=0;targets=Arr(r,"targets");targetPage=0;targetQuery="";
+    var looks=Arr(r,"looks");targetRows=targets.Select((x,i)=>(JsonNode)new JsonObject{{"name",x.ToString()},{"look",i<looks.Count?looks[i].ToString():""}}).ToList();return;
    case "names":case "note":{
     int index=WaitIndex(j.File);
     if(index<0)return;
@@ -359,9 +370,11 @@ public sealed partial class Plugin {
   AfterAdd(Arr(r,"added"),j.Enable,j.Collection,ref msg,op=="restore12");
   if(op is "install" or "move")ReceiveResults(r,j);
   DownloadResult(r,j);
+  if(op=="install")QueueRecheck(r,j);
   if(Yes(r,"review")&&review!=null)PendingCard(r);
   if(j.File!=""&&op is "install" or "upgrade")msg=Path.GetFileName(j.File)+"  "+msg;
   if(op=="move"&&Arr(r,"added").FirstOrDefault() is JsonNode moved&&list.ContainsKey(moved.ToString()))Inspect(moved.ToString());
+  if(op=="coat14"){Redraw(false,true);if(section=="模组详情"&&focus==j.Ids[0])Inspect(focus);}
   if(op is "batchRepair" or "repair")Run("health",null,Array.Empty<string>());
   if(msg.Length>0)Notice(msg,op is not ("cost" or "test" or "balance" or "install" or "inspect" or "probe" or "move"));
  }
@@ -380,6 +393,7 @@ public sealed partial class Plugin {
    catch(Exception e){Notice(e.Message);}
   }
   UpdatePhoto();
+  JewelTick();WebTick();RecheckTick();
   if(shot!=null){WatchDownloads();return;}
   if(!detected&&!Busy){detected=true;Run("detect");return;}
   if(pendingOpen!=""&&!Busy&&connected){
@@ -387,6 +401,7 @@ public sealed partial class Plugin {
    if(list.ContainsKey(wanted)){Inspect(wanted);return;}
   }
   if(DownloadPump()||Busy||confirm!=null)return;
+  if(ClashTick())return;
   if(opened&&pendingWords){pendingWords=false;Run("word");return;}
   if(!connected)return;
   if(cardsDirty&&(quickOpen || opened&&section is "首页" or "安装记录" or "试衣间" or "穿搭日历" or "搭配方案" or "当前穿搭" or "我的标签" or "我的衣柜" or "我的收藏" or "批量汉化")){

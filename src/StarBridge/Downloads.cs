@@ -284,6 +284,7 @@ public sealed partial class Plugin {
   if(hovered&&Measure(title)>w)Wrap(title);
  }
  void Downloads(){
+  RiskNotice();
   int waitingAt=review==null?-1:WaitIndex(Str(review,"file"));
   if(waitingAt>=0)PackageBox(waitingAt);
   string status=!watch?"下载监听已暂停":monitor.First?"正在读取下载目录":"下载监听中";
@@ -347,7 +348,7 @@ public sealed partial class Plugin {
   var q=p+Pt(0,F*1.25f+20*u);string pic=Str(r,"pic");float left=52*u;
   if(pic!=""){ImageBox(pic,q,Pt(92*u,62*u),7*u);left=108*u;}else Icon("Boxes",q+Pt(4*u,6*u),32*u,teal);
   Label(q+Pt(left,1*u),Path.GetFileName(f),ink,F,false,w-left,true);
-  Label(q+Pt(left,F+8*u),working&&progress!=""?progress:(auto?"刚下载好的":"手动添加的")+"   ·   "+(cfg.Archive?"装完后归档原包":"原包会保留")+"   ·   "+(autoEnable?"装完启用到 "+currentName:"装完先不启用"),muted,F*.92f,false,w-left);
+  Label(q+Pt(left,F+8*u),working&&progress!=""?progress:(auto?"刚下载好的":"手动添加的")+"   ·   "+(cfg.Archive?"装完后归档原包":cfg.DeletePack&&FromDrop(f)?"装好后删除原包":"原包会保留")+"   ·   "+(autoEnable?"装完启用到 "+currentName:"装完先不启用"),muted,F*.92f,false,w-left);
   At(q+Pt(0,(pic!=""?62*u:F*2+14*u)+12*u));
   if(stage=="unknown"||stage=="probe"&&kind is "unsafe" or "encrypted"||Yes(r,"warning"))if(Str(r,"msg")!="")Wrap(Str(r,"msg"));
   if(Str(r,"retry")!=""){
@@ -451,7 +452,7 @@ public sealed partial class Plugin {
     +(api?" 将把选中的模组文本发往 "+endpoint+"，服务商可能收费。":"")
     +(updating?" 将备份旧目录并替换文件，所有合集都会受影响。":warning?" 有相同资源路径，启用后可能互相覆盖。":"")
     +(autoEnable?" 将启用到 "+currentName+"。":"")
-    +(cfg.Archive?" 完整安装后会归档下载目录中的原包。":""),Send);
+    +(cfg.Archive?" 完整安装后会归档下载目录中的原包。":cfg.DeletePack&&FromDrop(Str(r,"file"))?" 全部装好后会删掉下载目录里的原包。":""),Send);
   }else Send();
  }
  void ChangeWatch(bool download){
@@ -474,6 +475,8 @@ public sealed partial class Plugin {
   Same();if(B(watch?"暂停下载监听":"开启下载监听"))ChangeWatch(true);
   Hint("只处理这个目录里新增的文件。ZIP、RAR、7Z 一律先询问，即使看不出里面有什么。安装需要连接 Penumbra。");
   if(Switch("PMP 和 TTMP2 也要先询问我",ref cfg.AskPmp))Save();
+  if(Switch("装好后，删掉下载目录里的安装包",ref cfg.DeletePack)){if(cfg.DeletePack)cfg.Archive=false;Save();}
+  Hint("确认 Penumbra 真的读到模组才删，不进回收站。没装好的、从别的地方拖进来的、压缩包里只装了一部分的，都会留着。");
   Div();Gold("下载后的处理方式");
   void Mode(int m){SetMode(m);}
   if(!cfg.Chosen32)Hint("尚未选择。先下载本地模型，或使用 API、仅安装。");
@@ -510,7 +513,7 @@ public sealed partial class Plugin {
    Wrap("填入 HTTPS 来源域名，用逗号分隔。没有 Windows 来源记录时会跳过，可手动添加。");
    if(Edit("domains",ref cfg.Domains))RevokeDownloadApi();
   }
-  if(Switch("全部安装成功后，移到下载目录的「星匣已安装」",ref cfg.Archive))Save();
+  if(Switch("全部安装成功后，移到下载目录的「星匣已安装」",ref cfg.Archive)){if(cfg.Archive)cfg.DeletePack=false;Save();}
   Wrap("体型关键词    ·    用于标注多包中的对应版本");
   Edit("body",ref cfg.Body,0,60);
   if(B("保存偏好"))Save();
