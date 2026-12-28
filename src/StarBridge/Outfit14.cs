@@ -132,7 +132,7 @@ public sealed partial class Plugin {
  }
  bool InRoom=>opened&&!folded&&section=="试衣间";
  // These pages carry the undo and restore row themselves.
- bool OwnBar=>opened&&!folded&&section is "试衣间" or "我的精选";
+ bool OwnBar=>opened&&!folded&&section is "试衣间" or "我的精选" or "当前穿搭";
  void FitTick(){
   ulong id=player?.ContentId??0;
   if(fit!=null&&id!=0&&fit.Actor!=id)DropFit();

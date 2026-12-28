@@ -71,9 +71,12 @@ public sealed partial class Plugin {
   if(B(dyeAll?"只看试穿的部位":"其他部位"))dyeAll=!dyeAll;
   if(ImGui.IsItemHovered())ImGui.SetTooltip("左边是第一染色区，右边是第二染色区。\n有些模组的颜色是写死的，染了不变色是正常的。");
   if(open)ImGui.OpenPopup("dyes14");
+  DyePopup();
+ }
+ void DyePopup(){
   if(!ImGui.BeginPopup("dyes14"))return;
   try{
-   if(!dyeGear.TryGetValue(dyeSlot,out var piece))return;
+   if(dyeGear==null||!dyeGear.TryGetValue(dyeSlot,out var piece))return;
    byte now=dyeSecond?piece.Second:piece.First;
    Gold(partNames[dyeSlot]+(dyeSecond?"  ·  第二染色区":"  ·  第一染色区"));
    var a=P();float cell=30*u;int column=0,row=0,shade=-1;

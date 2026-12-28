@@ -32,7 +32,7 @@ public sealed partial class Plugin {
  void ProbeTick(){
   var p=probe13;
   if(p==null||Busy||confirm!=null)return;
-  if(section!="当前穿搭"){probe13=null;return;}
+  if(section!="身上模组"){probe13=null;return;}
   for(int i=0;i<6&&p.Queue.TryDequeue(out var k);i++){
    try{
     var data=pi.GetIpcSubscriber<string,string,Dictionary<string,object>>("Penumbra.GetChangedItems.V5").InvokeFunc(k,"");
@@ -49,7 +49,7 @@ public sealed partial class Plugin {
   }catch{probe13=null;throw;}
  }
  void AcceptMatch(JsonObject r){
-  var p=probe13;probe13=null;if(p==null||section!="当前穿搭")return;
+  var p=probe13;probe13=null;if(p==null||section!="身上模组")return;
   CheckActor(p.Collection,p.Actor);
   var gear=ReadEquipment();
   if(p.Gear.Any(x=>!gear.TryGetValue(x.Key,out var piece)||piece!=x.Value))throw new Exception("穿搭已经变化，请重新识别");
