@@ -256,7 +256,7 @@ public sealed partial class Plugin{
   if(disposed)return;
   try{dialogs?.Draw();}catch(Exception e){message=e.Message;dialogs=null;}
   if(cfg.QuickKey&&shot==null&&!ImGui.GetIO().WantTextInput&&ImGui.GetIO().KeyCtrl&&ImGui.GetIO().KeyShift&&ImGui.IsKeyPressed(ImGuiKey.Q,false))OpenQuick();
-  if(!quickOpen&&!opened&&activeReceipt==null&&(fit==null||fitShut)&&!saveOpen&&askShot==""&&shot==null)return;
+  if(!quickOpen&&!opened&&activeReceipt==null&&(fit==null||fitShut)&&!saveOpen&&askShot==""&&shot==null&&!CoverAsking)return;
   Style();
   try{
    if(shot!=null){CameraWindow();return;}
@@ -265,6 +265,7 @@ public sealed partial class Plugin{
    if(fit!=null&&!fitShut)FittingWindow();
    if(saveOpen)SaveWindow();
    if(askShot!="")ShotAskWindow();
+   else if(CoverAsking)CoverAskWindow();
    if(activeReceipt!=null)DrawReceipt();
   }catch(Exception ex){message=ex.Message;Fault(ex.Message);log.Error(ex,"星匣界面");}
   finally{Unstyle();}
@@ -312,8 +313,8 @@ public sealed partial class Plugin{
      if(rows.Count>0&&section is "首页" or "我的衣柜"&&rows.Count>0){
       if(B("有 "+rows.Count+" 条译文还没写进模组    ·    继续校对"))Navigate("批量汉化");
      }
-     if(asking.Count>0&&section!="浏览器组件"){
-      if(B("浏览器传来一张封面    ·    选一下给哪个模组"))Navigate("浏览器组件");
+     if(asking.Count>0&&coverLater){
+      if(Primary("浏览器传来 "+asking.Count+" 张封面    ·    看图确认"))coverLater=false;
      }
      ImGui.BeginDisabled(Busy&&section is not ("试衣间" or "搭配方案" or "我的精选" or "穿搭日历")||confirm!=null||newsOpen);
      try{Content();}finally{ImGui.EndDisabled();}
