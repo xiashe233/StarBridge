@@ -77,14 +77,15 @@ public sealed partial class Plugin {
   ImGui.AlignTextToFramePadding();Hint("翻译哪些内容");Same();
   if(Check("标题",ref cfg.Title))Save();Same();
   if(Check("说明",ref cfg.Description))Save();Same();
-  if(Check("分组与选项",ref cfg.Options))Save();
-  string method=api?"用 API · "+model:"用本地机翻",other=api?"改用本地机翻":"改用 API";
+  if(Check("分组与选项",ref cfg.Options))Save();Same();
+  Check("重译已汉化的",ref trAgain);if(ImGui.IsItemHovered())ImGui.SetTooltip("用备份里的英文原文重新翻一遍，写入前可以和现在的中文对比。\n只对星匣汉化过、之后没再改动的模组有效。");
+  string method=api?"用 API · "+model:"用"+LocalName,other=api?"改用本地机翻":"改用 API";
   Same();float tail=Measure(method)+Measure(other)+52*u;
   if(W()>tail){At(P()+Pt(W()-tail,0));ImGui.AlignTextToFramePadding();Hint(method);Same();if(B(other))SwitchMethod(!api);}
   Gap(1);
   int count=selection.Count,total=selection.Sum(Remaining);
-  if(StepBar(bar,count==0?"先勾选要翻译的模组":total==0?"选中的 "+count+" 件没有待译的英文":"已选 "+count+" 件，共 "+total+" 项待译",count==0?"可以一次选多件，最多 250 件":"先生成译文给你检查，这一步不会改动模组",
-    count==0?"翻译所选":"翻译这 "+count+" 件",count>0&&total>0,false)&&count>0)Preview(api);
+  if(StepBar(bar,count==0?"先勾选要翻译的模组":total==0&&!trAgain?"选中的 "+count+" 件没有待译的英文":trAgain?"已选 "+count+" 件，已汉化的也会重译":"已选 "+count+" 件，共 "+total+" 项待译",count==0?"可以一次选多件，最多 250 件":"先生成译文给你检查，这一步不会改动模组",
+    count==0?"翻译所选":"翻译这 "+count+" 件",count>0&&(total>0||trAgain),false)&&count>0)Preview(api);
  }
  static Vector4 Faint(Vector4 c)=>new(c.X,c.Y,c.Z,c.W*.55f);
  void SwitchMethod(bool api){
@@ -120,7 +121,7 @@ public sealed partial class Plugin {
      if(Hit("apply",p,Pt(44*u,h),out _)){yes=!yes;row["selected"]=yes;}
      DrawCheck(p+Pt(12*u,12*u),yes);
      float half=(line-60*u)/2;
-     Label(p+Pt(48*u,12*u),Str(row,"kind")+"   ·   "+Str(row,"name"),muted,F*.9f,false,half-20*u);
+     Label(p+Pt(48*u,12*u),Str(row,"kind")+"   ·   "+(Str(row,"kind").Contains("重译")?"现在是  "+Brief(Str(row,"src"),60):Str(row,"name")),muted,F*.9f,false,half-20*u);
      At(p+Pt(48*u,36*u));
      string src=Str(row,"original",Str(row,"src"));
      ImGui.PushClipRect(p+Pt(48*u,34*u),p+Pt(48*u+half-18*u,h-6*u),true);

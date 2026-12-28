@@ -28,7 +28,7 @@ public sealed partial class Plugin {
   public int ShotRatio;
   public bool ShotHideUi=true,StayVisible=true;
   public string PriceIn="",PriceOut="";
-  public bool QuickKey;
+  public bool QuickKey,Fine;
   public Dictionary<string,DressSet> Dresses=new();
   public List<Pick> Picks=new();
   public bool Chosen32;
@@ -125,7 +125,7 @@ public sealed partial class Plugin {
   catch(Exception e){Fail("设置未保存  "+e.Message);}
  }
  void Stop(){
-  disposed=true;web?.Dispose();web=null;EndPhoto();titleFace?.Dispose();modelCancel?.Cancel();token=pass=reviewPW="";Save();dialogs?.Reset();
+  disposed=true;web?.Dispose();web=null;EndPhoto();titleFace?.Dispose();modelCancel?.Cancel();fineCancel?.Cancel();token=pass=reviewPW="";Save();dialogs?.Reset();
   // A child finishes atomic writes on its own if the UI is unloaded.
  }
  void Show(){folded=false;opened=true;refresh=0;}
@@ -229,6 +229,8 @@ public sealed partial class Plugin {
   var q=extras??new JsonObject();
   q["op"]=op;q["path"]=path;q["drop"]=cfg.Drop.Trim();q["tt"]=cfg.TT.Trim();q["game"]=cfg.Game.Trim();
   q["manage12"]=true;
+  if(!api&&UseFine)q["engine"]="hy";
+  if(op=="preview"&&trAgain)q["again"]=true;
   if(op=="cost"){q["rateModel"]=model.Trim();q["rateUrl"]=endpoint.Trim();}
   q["keepPack"]=cfg.KeepPack;q["autoFind"]=cfg.AutoFind;q["searchDir"]=cfg.SearchDir;
   q["ids"]=J(ids);q["auto"]=automatic;q["flags"]=J(new[]{cfg.Title,cfg.Description,cfg.Options});

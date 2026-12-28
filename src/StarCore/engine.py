@@ -2,7 +2,7 @@ import os, sys, re, json, sqlite3, urllib.request,urllib.error,urllib.parse, thr
 from pathlib import Path
 import socket,ssl,http.client
 from terms import TERMS
-import names
+import names,wear15,hymt
 APP=Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
 RES=Path(getattr(sys,'_MEIPASS',APP))
 DATA=APP/'汉化数据'
@@ -32,7 +32,7 @@ def init():
  return p
 CJK=re.compile(r'[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]')
 ENG=re.compile('[A-Za-z]{2}')
-PROTECTED=re.compile(r"""https?://[^\s<>\[\]（）]+|www\.[^\s]+|[\w.+-]+@[\w.-]+\.[a-z]+|\b[A-Z]:[\\/][^\r\n]*|(?:[\w.+-]+[\\/]){2,}[\w.+/-]+|[\w.-]+\.(?:tex|mdl|mtrl|pmp|ttmp2?|zip|rar|png|dds|json|tmb|pap|exe)\b|\{[^{}\n]*\}|<[^<>\n]*>|%[a-zA-Z0-9$]+|`[^`\n]+`|\b(?:Bibo\s*\+?|YAB\+?|Yet Another Body\+?|LavaBod\+?|Rue\+?|LaRue\+?|Gen\s*[23]|TBSE\w*|Lithe\+?|Nymph\+?|Glamourer|Penumbra|Dalamud|TexTools|Anamnesis|Customize\+?|Mare Synchronos|FFXIV|FF14|XIVLauncher|SFW|NSFW|NPCs?|Yiggle|Yanilla|Omoi|Tre\+?|B[n&]W|IVCS|DT|EW|Dawntrail|Endwalker|ReShade|Discord|Gumroad|Ko-fi|Patreon|XMA|LTM|STN|OBS|XXL|XL|XS|[vx]?\d+\.\d+(?:\.\d+)*)(?![\w+])|\b(?:[A-Z]\d+\w*)\b""",re.I)
+PROTECTED=re.compile(r"""https?://[^\s<>\[\]（）]+|www\.[^\s]+|[\w.+-]+@[\w.-]+\.[a-z]+|\b[A-Z]:[\\/][^\r\n]*|(?:[\w.+-]+[\\/]){2,}[\w.+/-]+|[\w.-]+\.(?:tex|mdl|mtrl|pmp|ttmp2?|zip|rar|png|dds|json|tmb|pap|exe)\b|\{[^{}\n]*\}|<[^<>\n]*>|%[a-zA-Z0-9$]+|`[^`\n]+`|\b(?:Bibo\s*\+?|YAB\+?|Yet Another Body\+?|LavaBod\+?|Rue\+?|LaRue\+?|Gen\s*[23]|TBSE\w*|Lithe\+?|Nymph\+?|Glamourer|Penumbra|Dalamud|TexTools|Anamnesis|Customize\+?|Mare Synchronos|FFXIV|FF14|XIVLauncher|SFW|NSFW|NPCs?|Yiggle|Yanilla|Omoi|Tre\+?|B[n&]W|IVCS|DT|EW|Dawntrail|Endwalker|ReShade|Discord|Gumroad|Ko-fi|Patreon|XMA|LTM|STN|OBS|XXL|XL|XS|[vx]?\d+\.\d+(?:\.\d+)*)(?![\w+])|\b(?:[A-Z]\d+\w*)\b|(?<![\w])(?:"""+wear15.KEEP+r""")(?![\w+])""",re.I)
 def clean(x):
  x=x.replace('▁','').replace('\u200b','').strip()
  x=re.sub(r'(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff，。、！？：；])','',x)
@@ -151,6 +151,11 @@ def cloud_batch(cfg,ls,user,stop):
   if len(ls)==1:raise
   guard(stop);half=len(ls)//2
   return cloud_batch(cfg,ls[:half],user,stop)+cloud_batch(cfg,ls[half:],user,stop)
+ for i,(a,b) in enumerate(zip(ls,out)):
+  if not names.intact(a,b):
+   guard(stop)
+   try:out[i]=around(a,lambda x:cloud(cfg,[x],user)[0])
+   except RuntimeError:out[i]=a
  bad=[]
  for i,(a,b) in enumerate(zip(ls,out)):
   out[i],ok=names.repair(a,b)
@@ -180,15 +185,56 @@ def memories():
   if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cache'").fetchone():return {}
   return dict(db.execute("SELECT src,dst FROM cache WHERE k LIKE 'api2:%' ORDER BY rowid"))
  finally:db.close()
+LINK={'with':'（带','without':'（不带','for':'（适用于','and':'和','&':'和','or':'或'}
+NUMBERS={'one':'1','two':'2','three':'3','four':'4','five':'5','six':'6','seven':'7','eight':'8','nine':'9','ten':'10'}
+def same_numbers(src,dst):
+ """Every number survives. A Chinese numeral or an English number word is fine."""
+ a=re.findall(r'\d+',src);b=re.findall(r'\d+',dst)
+ for x in list(b):
+  if x in a:a.remove(x);b.remove(x)
+ words=[NUMBERS[w] for w in re.findall('[a-z]+',src.casefold()) if w in NUMBERS]
+ return all(x in '1 2 3 4 5 6 7 8 9 10'.split() and '一二三四五六七八九十'[int(x)-1] in dst.replace('两','二') for x in a) and all(x in words for x in b)
+def sound(src,dst):
+ """A whole translated line may be used only if names, links and numbers came through."""
+ if not dst or not CJK.search(dst) or len(dst)>len(src)*3+12 or '\n' in dst or re.search(r'(.{2,})\1\1\1',dst):return False
+ flat=re.sub(r'\s','',names.norm(dst)).casefold()
+ return names.intact(src,dst) and all(re.sub(r'\s','',names.norm(m[0])).casefold() in flat for m in PROTECTED.finditer(src)) and same_numbers(src,dst)
+def around(src,run):
+ """Last resort. The names stay where they are and only the text between them is translated."""
+ cuts=[(a,b,src[a:b]) for a,b in names.locks(src)]+[(*m.span(),m[0]) for m in PROTECTED.finditer(src)]+list(names.spans(src))
+ out='';pos=0
+ for a,b,text in sorted(cuts,key=lambda c:(c[0],-c[1]))+[(len(src),len(src),'')]:
+  if a<pos:continue
+  gap=src[pos:a];core=gap.strip()
+  if ENG.search(core):
+   zh=run(core)
+   if not zh or not CJK.search(zh) or '\n' in zh or len(zh)>len(core)*3+12 or not same_numbers(core,zh):return src
+   gap=gap.replace(core,zh)
+  out+=gap+text;pos=b
+ return out
 class Engine:
  def __init__(self):
   self.local=None
+  self.server=None
  def load(self):
   terms=json.loads(init().read_text(encoding='utf-8-sig'))
   if not isinstance(terms,dict) or any(not isinstance(k,str) or not isinstance(v,str) or not k.strip() or not v.strip() for k,v in terms.items()):raise ValueError('自定义术语.json 应为英文到中文的一一对应表。')
   names.load(RES/'ffnames.json')
   self.user={k.strip():v.strip() for k,v in terms.items()}
-  self.terms={**names.EXACT,**TERMS,**names.RACE,**{k.casefold():v for k,v in self.user.items()}}
+  names.FREE={names.norm(k).casefold() for k,v in self.user.items() if k!=v};names.locks.cache_clear()
+  self.terms={**names.EXACT,**TERMS,**wear15.BOTH,**names.RACE,**{k.casefold():v for k,v in self.user.items()}}
+ def hunyuan(self,s,stop):
+  """One line through the Tencent model, with the known words as a glossary."""
+  def run(x):return clean(self.server.ask(x,names.glossary([x],self.user)))
+  dst,ok=names.repair(s,run(s))
+  if ok and sound(s,dst):return dst
+  guard(stop)
+  return around(s,run)
+ def short(self,s):
+  """Names made only of known words need no model."""
+  if '\n' in s or len(s.split())>6 or re.search(r"[.!?]\s*$",s):return None
+  parts=self.plan(s)
+  return parts if not any(use for use,_ in parts) else None
  def whole(self,s):
   """API plan. Keep each line in one piece, because the model needs the context."""
   parts=[]
@@ -226,15 +272,40 @@ class Engine:
     if k.startswith(start) and k[len(start):] in self.terms:literal(t+self.terms[k[len(start):]]);return
    for end,t in [(' only','限定'),(' options','选项'),(' toggles','开关'),(' size','大小'),(' sizes','大小'),(' color','颜色'),(' texture','贴图')]:
     if k.endswith(end) and k[:-len(end)] in self.terms:literal(self.terms[k[:-len(end)]]+t);return
-   if ' ' in k and all(a in self.terms for a in k.split()) and len(k.split())<=4:
-    literal(''.join(self.terms[a] for a in k.split()));return
+   made=compose(x)
+   if made:literal(made);return
    if k in {'requires','require','required for','requires the'}:literal('需要');return
    if k in {'and','or','for','first','and the','only for','please install','works with','compatible with','based on','to','by','using','plus','for the','from','the','not','please use','please install the'}:
     literal({'and':'和','or':'或','for':'适用于','first':'优先','and the':'和','only for':'仅适用于','please install':'请安装','works with':'兼容','compatible with':'兼容','based on':'基于','to':'至','by':'作者','using':'使用','plus':'加','for the':'适用于','from':'来自','the':'','not':'不','please use':'请使用','please install the':'请安装'}[k]);return
    if k=='replaces':literal('替换');return
    if k in {'with','without'}:literal('带' if k=='with' else '不带');return
    parts.append((True,x))
+  def compose(x):
+   """Short names made only of known words are put together here, the model has nothing to add."""
+   raw=names.norm(x).split();low=[w.casefold() for w in raw]
+   if not 1<len(raw)<=8:return None
+   out=[];i=0
+   while i<len(raw):
+    if low[i]=='no' and i<len(raw)-1:out.append('无');i+=1;continue
+    if low[i] in LINK and 0<i<len(raw)-1:out.append(LINK[low[i]]);i+=1;continue
+    if re.fullmatch(r'\d+|[B-HJ-Z]|[A-Z]{2,3}\+?',raw[i]) and low[i] not in self.terms:out.append(' '+raw[i]+' ');i+=1;continue
+    for n in range(min(5,len(raw)-i),0,-1):
+     zh=self.terms.get(' '.join(low[i:i+n]))
+     if zh:out.append(zh);i+=n;break
+    else:return None
+   side='（' in ''.join(out)
+   return re.sub(r' +',' ',''.join(out)+('）' if side else '')).strip() if ''.join(out).count('（')<=1 else None
   def segment(x):
+   if not x:return
+   pos=0;held=names.locks(x)
+   if held:
+    for a,b in held:
+     segment2(x[pos:a]);literal(x[a:b]);pos=b
+     owned=re.match(r"['’]s\b\s*",x[b:])
+     if owned:literal('的');pos=b+owned.end()
+    segment2(x[pos:]);return
+   segment2(x)
+  def segment2(x):
    if not x:return
    if CJK.search(x) or not ENG.search(x):literal(x);return
    if x.strip().casefold() in self.terms:word(x);return
@@ -243,22 +314,26 @@ class Engine:
     phrase(x[pos:m.start()]);literal(m[0]);pos=m.end()
    phrase(x[pos:])
   def phrase(s):
+   made=compose(s.strip()) if s.strip() else None
+   if made:literal(s[:len(s)-len(s.lstrip())]+made+s[len(s.rstrip()):]);return
    # The offline model cannot be told a glossary, so official names are put in directly.
    pos=0
    for a,b,zh in names.spans(s):
     pieces(s[pos:a]);literal(zh);pos=b
    pieces(s[pos:])
   def pieces(s):
-   for item in re.split(r'(\s+[-–—|•·]+\s+|[\[\]()|/\\]+|:\s+|[ \t]{2,})',s):
+   for item in re.split(r'(\s+[-–—|•·+]+\s+|[\[\]()|/\\]+|:\s+|[ \t]{2,})',s):
     for part in splitlong(item):word(part)
   for line in s.splitlines(keepends=True):
    segment(line.rstrip('\r\n'));literal(line[len(line.rstrip('\r\n')):])
   return parts
  def translate(self,strings,cfg,stop,progress,dictionary_only=False):
   self.load()
-  make=self.plan if cfg is None else self.whole
+  fine=cfg is None and hymt.ON and not dictionary_only
+  if fine and not hymt.ready(DATA):fine=False;hymt.NOTE='没有找到腾讯模型，这次用的是小模型。'
+  make=(lambda s:self.short(s) or self.whole(s)) if fine else self.plan if cfg is None else self.whole
   plans={s:[(False,self.terms[names.norm(s).casefold()])] if s==s.strip() and names.norm(s).casefold() in self.terms and (cfg is None or s.casefold()!='aura') else make(s) for s in dict.fromkeys(strings)}
-  namespace='local-1.9-2' if cfg is None else 'api2:'+cfg[0]+'|'+cfg[1]
+  namespace='hy-mt2-1.8b-1' if fine else 'local-1.9-3' if cfg is None else 'api2:'+cfg[0]+'|'+cfg[1]
   db=sqlite3.connect(DATA/'缓存.sqlite',timeout=10)
   try:
    db.execute('CREATE TABLE IF NOT EXISTS cache(k TEXT,src TEXT,dst TEXT,PRIMARY KEY(k,src))')
@@ -266,14 +341,14 @@ class Engine:
    self.hits=0
    if cfg is None:
     memory=memories()
-    if SMART:memory={**analogues(memory,{x for p in plans.values() for use,x in p if use}),**memory}
+    if SMART and not fine:memory={**analogues(memory,{x for p in plans.values() for use,x in p if use}),**memory}
     self.hits=len({x for p in plans.values() for use,x in p if use and x in memory})
     lookup.update(memory)
    # Older translations with a wrong race name are corrected, or translated again.
    for k in [x for p in plans.values() for use,x in p if use and x in lookup]:
     if k in lookup:
      fixed,ok=names.repair(k,lookup[k])
-     if ok:lookup[k]=fixed
+     if ok and names.intact(k,fixed):lookup[k]=fixed
      else:del lookup[k]
    queue=list(dict.fromkeys(x for p in plans.values() for use,x in p if use and x not in lookup))
    if dictionary_only and cfg is None:queue=[]
@@ -281,15 +356,25 @@ class Engine:
    i=0
    while i<total:
     guard(stop);batch=[];size=0
-    while i+len(batch)<total and len(batch)<12 and (not batch or size+len(queue[i+len(batch)])<=3000):batch.append(queue[i+len(batch)]);size+=len(batch[-1])
-    if cfg is None:
+    while i+len(batch)<total and len(batch)<12 and not (fine and batch) and (not batch or size+len(queue[i+len(batch)])<=3000):batch.append(queue[i+len(batch)]);size+=len(batch[-1])
+    if fine:
+     if self.server is None:
+      try:self.server=hymt.Server(DATA,RES,stop)
+      except RuntimeError as ex:
+       guard(stop)
+       # The small model can still do the job, but the user has to know about it.
+       if not (DATA/'offline-en-zh-1.9'/'model.bin').is_file():raise
+       hymt.ON=False;hymt.NOTE=str(ex)+' 这次改用了小模型。'
+       return self.translate(strings,cfg,stop,progress,dictionary_only)
+     vals=[self.hunyuan(batch[0],stop)]
+    elif cfg is None:
      if self.local is None:self.local=Local()
      vals=self.local.run(batch)
     else:vals=cloud_batch(cfg,batch,self.user,stop)
     guard(stop)
     for src,dst in zip(batch,vals):
      if not dst or not CJK.search(dst) or (len(dst)>len(src)*3+12) or re.search(r'(.{2,})\1\1\1',dst):dst=src
-     if sorted(re.findall(r'\d+',src))!=sorted(re.findall(r'\d+',dst)):dst=src
+     if not (same_numbers(src,dst) if fine else sorted(re.findall(r'\d+',src))==sorted(re.findall(r'\d+',dst))) or not names.intact(src,dst):dst=src
      lookup[src]=dst
      if dst!=src:db.execute('INSERT OR REPLACE INTO cache VALUES(?,?,?)',(namespace,src,dst))
     db.commit();i+=len(batch);progress(i,total)
@@ -299,5 +384,7 @@ class Engine:
     # Pieces were joined with the English spacing. Chinese needs none between words.
     return text if CJK.search(s) else re.sub(r'(?<=[\u3400-\u9fff]) +(?=[\u3400-\u9fff])','',text)
    return {s:join(s,p) for s,p in plans.items()}
-  finally:db.close()
+  finally:
+   if self.server:self.server.close();self.server=None
+   db.close()
 

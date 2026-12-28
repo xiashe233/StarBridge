@@ -3,6 +3,7 @@ from pathlib import Path
 import os,sys,json,zipfile,threading,shutil,uuid,re,tempfile,time,hashlib,urllib.request,io
 import manager12 as mgr, manage13 as plus
 import converter11,wardrobe11,recovery11,coat14
+import hymt,names as people
 import hub,engine,library as lib,artisan as art,swap,firstuse,bundle31,repair31
 from hub import read,encode,safe
 DATA=Path(os.environ['LOCALAPPDATA'])/'XaesStarBridge'/'StarCoffer3'
@@ -50,6 +51,19 @@ def config(q):
   c=(q['url'].strip(),q['model'].strip(),q.get('secret','').strip())
   engine.validate_api(c);return c
  return None
+def prepare(q):
+ # What every translation of this job needs to know: which local model, and whose names to leave alone.
+ hymt.ON=q.get('engine')=='hy'
+ authors=[q.get('author')]
+ try:root=local(q['path'])
+ except Exception:root=None
+ if root and root.is_dir():
+  for d in root.iterdir():
+   f=d/'meta.json'
+   try:
+    if not lib.linked(d) and f.stat().st_size<64*1024*1024:authors.append(read(f.read_bytes()).get('Author'))
+   except Exception:pass
+ people.set_authors(authors)
 def translator(lines,q):
  return engine.Engine().translate(lines,config(q),stop,progress)
 filetag=bundle31.stamp
@@ -114,7 +128,7 @@ def title_names(files,q):
  if len(raw)<=1:return [tidy(s) for s in raw],''
  report('翻译候选文件名')
  try:
-  limited=not q.get('useApi') and (q.get('namesOnlyLocalTerms') or not (DATA/'offline-en-zh-1.9'/'model.bin').is_file())
+  limited=not q.get('useApi') and (q.get('namesOnlyLocalTerms') or not ((DATA/'offline-en-zh-1.9'/'model.bin').is_file() or hymt.ON and hymt.ready(DATA)))
   vals=engine.Engine().translate(raw,config(q),stop,progress,dictionary_only=limited)
   notice='候选名仅使用本机词库和翻译记忆，未识别的词保留原文。' if limited else ''
  except engine.Cancelled:raise
@@ -486,9 +500,16 @@ def dispatch(q):
   a=int(length*.5+1300*((len(pieces)+11)//12));b=int(length*.45+len(pieces)*12)
   return dict(inTok=a,outTok=b,msg=f'粗估输入 {a} Token，输出 {b} Token。实际以服务商为准')
  if op in ('preview','autoText'):
-  texts=[s for x,_ in ms.values() for s in x.select(flags).values()]
+  picked={k:x.select(flags) for k,(x,_) in ms.items()}
+  # Mods that are Chinese already can be done again from the English kept in the backup.
+  former={k:{f:s for f,s in plus.originals(x).items() if f not in picked[k] and lib.eligible(s) and (flags[0] if f==('Name',) else flags[1] if f[-1]=='Description' else flags[2])} for k,(x,_) in ms.items()} if q.get('again') and op=='preview' else {}
+  texts=[s for group in (picked,former) for x in group.values() for s in x.values()]
   values=translator(texts,q)
   rows=[]
+  for k,fields in former.items():
+   x=ms[k][0]
+   for field,v in lib.dedup(x,{f:values.get(s,s) for f,s in fields.items() if values.get(s,s)!=s}).items():
+    rows.append(dict(mod=k,name=x.name,hash=x.hash,key=list(field),kind=lib.label(field)+' · 重译',src=x.fields[field],original=fields[field],dst=v,old=v,selected=True))
   for k,(x,_) in ms.items():
    for field,v in lib.changes(x,flags,values).items():
     rows.append(dict(mod=k,name=x.name,hash=x.hash,key=list(field),kind=lib.label(field),src=x.fields[field],dst=v,old=v,selected=True))
@@ -518,7 +539,9 @@ if __name__=='__main__':
  try:
   init()
   q=json.loads(sys.stdin.readline())
+  if q.get('op') in ('preview','autoText','note','install','names','probe','inspect'):prepare(q)
   result=dispatch(q)
+  if hymt.NOTE:result['msg']=(hymt.NOTE+'  '+str(result.get('msg') or '')).strip()
   emit(**result)
  except Exception as e:
   msg=str(e)[:390]

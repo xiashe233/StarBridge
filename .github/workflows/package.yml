@@ -9,7 +9,7 @@ permissions:
 jobs:
   package:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -38,13 +38,36 @@ jobs:
           Expand-Archive "$t/r13.zip" "$t/r13"
       - name: 自动检查
         run: python -X utf8 -m unittest discover -s tests
+      # Runs the optional Tencent model. Built from the pinned source on PyPI, one file, needs AVX2 like the game itself.
+      - name: 取回编译过的 llama-server
+        id: llama
+        uses: actions/cache@v4
+        with:
+          path: llama
+          key: llama-server-0.3.38-1
+      - name: 编译 llama-server
+        if: steps.llama.outputs.cache-hit != 'true'
+        run: |
+          $ErrorActionPreference='Stop'
+          $t="$env:RUNNER_TEMP"
+          Invoke-WebRequest https://files.pythonhosted.org/packages/6c/50/e3eba8a25c3927659da15d80bdc3f5ce8692f4f7cda16eeabde5185e1164/llama_cpp_python-0.3.38.tar.gz -OutFile "$t/llama.tar.gz"
+          if((Get-FileHash "$t/llama.tar.gz").Hash -ne '0570C9736B5E2A239B651DA18687238EEBA7FC2369DCDFD8CBB009DC1321E23F'){throw 'Unexpected llama source'}
+          tar -xzf "$t/llama.tar.gz" -C $t
+          $src="$t/llama_cpp_python-0.3.38/vendor/llama.cpp"
+          cmake -S $src -B "$t/lb" -A x64 -DBUILD_SHARED_LIBS=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DGGML_OPENMP=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF
+          if($LASTEXITCODE){throw 'cmake'}
+          cmake --build "$t/lb" --config Release --target llama-server -j 4
+          if($LASTEXITCODE){throw 'llama build'}
+          New-Item -ItemType Directory -Force llama | Out-Null
+          Copy-Item (Get-ChildItem "$t/lb" -Recurse -Filter llama-server.exe | Select-Object -First 1).FullName llama
+          Copy-Item "$src/LICENSE" llama
       - name: 打包
         run: |
           $ErrorActionPreference='Stop'
           $t="$env:RUNNER_TEMP"
           $root=Split-Path (Get-Command dotnet).Source
           $ref=Get-ChildItem "$root/packs/Microsoft.NETCore.App.Ref/10.*/ref/net10.0" | Select-Object -Last 1
-          ./build.ps1 -DalamudDir "$t/dalamud" -ReleaseZip "$t/r10.zip" -ConvertExe "$t/r13/StarCore/_internal/StarConvert.exe" -RefDir $ref.FullName
+          ./build.ps1 -DalamudDir "$t/dalamud" -ReleaseZip "$t/r10.zip" -ConvertExe "$t/r13/StarCore/_internal/StarConvert.exe" -RefDir $ref.FullName -LlamaDir llama
       - name: 试运行引擎并核对文件
         run: |
           $ErrorActionPreference='Stop'
@@ -56,6 +79,19 @@ jobs:
           Write-Output '这次新增的文件：'; $new | Where-Object {$_ -notin $old}
           python -X utf8 tests/smoke.py "$out/StarCore/StarCore.exe"
           if($LASTEXITCODE){throw '引擎没有正常启动'}
+      - name: 取回腾讯模型
+        uses: actions/cache@v4
+        with:
+          path: hymodel
+          key: hy-mt2-1.8b-q4-dc5f44fc
+      - name: 试跑腾讯模型
+        run: |
+          $ErrorActionPreference='Stop'
+          $f='hymodel/Hy-MT2-1.8B-Q4_K_M.gguf'
+          if(!(Test-Path $f)){New-Item -ItemType Directory -Force hymodel | Out-Null; curl.exe -sSfL --retry 3 -o $f https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/6c541cd9ceb0f6ae60efb2c29fb597a498203db1/Hy-MT2-1.8B-Q4_K_M.gguf; if($LASTEXITCODE){throw 'model download'}}
+          if((Get-FileHash $f).Hash -ne 'DC5F44FCF1FA496EE7AD725982C0C8C553A4DE00259B53AF84C4B89FB0C06699'){throw 'Unexpected model'}
+          python -X utf8 tests/smoke.py 'build/dist/StarBridge/StarCore/StarCore.exe' $f
+          if($LASTEXITCODE){throw '腾讯模型没有正常翻译'}
       - uses: actions/upload-artifact@v4
         with:
           name: StarBridge-1.4-测试包

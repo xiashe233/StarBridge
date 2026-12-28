@@ -1,5 +1,6 @@
 """FF14 官方译名。种族、职业、染剂、装备等取自国服与国际服同编号的游戏数据。"""
 import json,re
+import wear15
 from functools import lru_cache
 # Every spelling mod authors use for a race, mapped to the name shown in the Chinese client.
 RACES="""敖龙族=Au Ra|Au'Ra|Au-Ra|AuRa|Au Ras|Au'Ras|AuRas
@@ -66,7 +67,65 @@ def load(path):
    key=norm(en).casefold();EXACT[key]=zh
    if len(key.split())>1 or kind=='places':PHRASE[key]=zh
  EXACT.update(RACE);EXACT['the lost']='迷踪之民'
-JOB_RE=None
+# ---- authors ----
+# Taken from the mods themselves. A name is never translated.
+AUTHORS={}
+COMMON=set()
+SEARCH=None
+FREE=set()  # Words with a translation of the user's own.
+HANDLE=r"[A-Z@][\w.'\-]*(?:[ _][A-Z][\w.'\-]*){0,2}"
+BY=re.compile(r"(?<![\w'])(?:[Bb][Yy]|[Cc]redits?(?: to|:)|[Tt]hanks to|[Mm]ade by|[Aa]uthor:|©)\s*:?\s*("+HANDLE+r")(?=\s*(?:$|[)\]|,.;&+/\r\n]|and\b|for\b|\-|–))")
+HEAD=re.compile(r'^\s*[\[【(]([^\[\]【】()]{2,40})[\]】)]')
+def split_authors(text):
+ for x in re.split(r"\s*(?:[,;&+/|]|\band\b|\bfeat\.?|\bx\b|\bwith\b)\s*",norm(str(text or '')).strip()):
+  x=x.strip(" .-_[]()\"'")
+  if 2<len(x)<=40 and re.search('[A-Za-z]',x) and not re.search(r'https?:|\.com\b',x):yield x
+def common(word):
+ """An everyday word, so it may only count as a name where a name is expected."""
+ if not COMMON:
+  from terms import TERMS;import wear15
+  for k in (*TERMS,*wear15.BOTH):COMMON.update(k.split())
+  for kind in ('items','places','emotes','dyes','jobs'):
+   for en,_ in DATA.get(kind,[]):COMMON.update(re.findall(r"[a-z']+",norm(en).casefold()))
+  COMMON.update('the a an and or of for to in on by with from my your our this that new more all various unknown default using hand hands love baby angel honey sugar sweet little princess kitty lady lord daddy mommy cookie candy void ghost dream night day light soul heart moon sun sky rain snow winter summer spring autumn'.split())
+ return word.casefold() in COMMON
+def set_authors(values):
+ global SEARCH
+ AUTHORS.clear()
+ for v in values or ():
+  for name in split_authors(v):AUTHORS[name.casefold()]=name
+ SEARCH=re.compile(r"(?<!\w)(?:"+'|'.join(sorted(map(re.escape,AUTHORS),key=len,reverse=True))+r")(?!\w)",re.I) if AUTHORS else None
+ locks.cache_clear()
+def add_author(value):
+ if any(n.casefold() not in AUTHORS for n in split_authors(value)):set_authors([*AUTHORS.values(),value])
+def plain(name):
+ """True when the name could just as well be ordinary text."""
+ return not re.search(r"[\d_]|[a-z][A-Z]",name) and all(common(w) for w in re.findall(r"[A-Za-z']+",name)) or len(name)<4
+@lru_cache(4096)
+def locks(text):
+ """Author names inside a text as (start, end), which must come out unchanged."""
+ s=norm(text);hits=[]
+ for m in SEARCH.finditer(s) if SEARCH else ():
+  name=m[0].casefold()
+  if name in FREE:continue
+  if not plain(AUTHORS[name]):
+   # A single word in small letters is taken for an ordinary word.
+   if m[0]==AUTHORS[name] or not m[0].isalpha() or not m[0].islower():hits.append(m.span())
+   continue
+  # Rose may be a flower. It is a person in brackets at the front, before a dash, or as an owner.
+  before,after=s[:m.start()],s[m.end():]
+  if m[0][0].isupper() and before.strip() in ('','[','(','【') and re.match(r"\s*(?:[\])】]|[-–—|:]\s|'s\s)",after):hits.append(m.span())
+ for m in BY.finditer(s):
+  name=m[1].rstrip(".'-");words=re.findall(r"[A-Za-z']+",name)
+  if name.casefold() in AUTHORS or words and not all(common(w) for w in words):hits.append((m.start(1),m.start(1)+len(name)))
+ m=HEAD.match(s)
+ if m and m[1].strip().casefold() in AUTHORS:hits.append(m.span(1))
+ out=[];last=0
+ for a,b in sorted(hits,key=lambda h:(h[0],-h[1])):
+  if a>=last:out.append((a,b));last=b
+ return tuple(out)
+def intact(src,dst):
+ return all(norm(src)[a:b].casefold() in norm(dst).casefold() for a,b in locks(src))
 @lru_cache(4096)
 def spans(text):
  """Official names inside a text as (start, end, chinese), longest first, no overlaps."""
@@ -96,7 +155,9 @@ def glossary(texts,user):
   key=norm(k).casefold()
   if len(key)>2 and any(re.search(r'(?<!\w)'+re.escape(key)+r'(?!\w)',t) for t in low):found[k]=v
  for t in texts:
+  for a,b in locks(t):found[t[a:b]]=t[a:b]
   for a,b,zh in spans(t):found.setdefault(t[a:b],zh)
+  for en,zh in wear15.found(t).items():found.setdefault(en,zh)
   for en,zh in DATA.get('jobs',[]):
    if len(en.split())==1 and re.search(r'(?<!\w)'+en+r's?(?!\w)',t):found.setdefault(en,zh+'（指职业时）')
  return found
@@ -120,7 +181,7 @@ PROMPT='''你是《最终幻想14》（FF14）模组圈的资深译者，负责�
 译名
 1. glossary 里的词必须用给出的译法，不能音译或另译。标了“指职业时”的词，只有确实在说职业才套用。
 2. 种族和部族用国服官方名：Hyur 人族（Midlander 中原之民、Highlander 高地之民），Elezen 精灵族（Wildwood 森林之民、Duskwight 黑影之民），Lalafell 拉拉菲尔族（Plainsfolk 平原之民、Dunesfolk 沙漠之民），Miqo'te 猫魅族（Seeker of the Sun 逐日之民、Keeper of the Moon 护月之民），Roegadyn 鲁加族（Sea Wolf 北洋之民、Hellsguard 红焰之民），Au Ra 敖龙族（Raen 晨曦之民、Xaela 暮晖之民），Hrothgar 硌狮族（Helions 掠日之民、The Lost 迷踪之民），Viera 维埃拉族（Rava 密林之民、Veena 山林之民）。Aura 可能指敖龙族，也可能指光环，按上下文判断。
-3. 体型、插件、工具和作者名保持原文：Bibo+、Rue+、YAB、TBSE、Gen3、Lithe、YAS、IVCS、Penumbra、Glamourer、TexTools、Peets 等。版本号、尺码字母、网址、文件名、指令（如 /dance）也保持原文。
+3. 体型、插件、工具和作者名保持原文：Bibo+、Rue+、YAB、TBSE、Gen3、Lithe、YAS、IVCS、Penumbra、Glamourer、TexTools、Peets 等。作者名、人名和社团名一律照抄，不翻译也不音译。版本号、尺码字母、网址、文件名、指令（如 /dance）也保持原文。
 
 模组用语
 mod 模组；gear 装备；top 上衣；bottoms 下装；smallclothes 内衣；horns 龙角；scales 鳞片；tail 尾巴；vanilla 原版；toggle 开关；variant 款式；mesh 模型；texture 贴图；material 材质；normal map 法线贴图；colorset 颜色表；dye channel 染色通道；seam 接缝；skeleton 骨骼；physics 物理效果；clipping 穿模；upscale 高清化；emote 情感动作；idle 待机；hairstyle 发型；highlights 挑染；face paint 面妆；accessory 首饰；earrings 耳饰；bracelets 手镯；glamour 幻化；GPose 保持 GPose；minion 宠物；mount 坐骑；job 职业；DPS、NPC 保持原文。
