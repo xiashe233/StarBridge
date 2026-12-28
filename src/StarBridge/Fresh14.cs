@@ -177,25 +177,27 @@ public sealed partial class Plugin {
   }
   return result;
  }
- // Returns 1 for the action on the right, 2 when the group was opened or closed.
- int FoldLine(string id,FoldRow row,string part,string name,string action,string tip,bool on,string icon){
+ // Returns 1 for the action on the right, 2 when the group was opened or closed, 3 for the star.
+ int FoldLine(string id,FoldRow row,string part,string name,string action,string tip,bool on,string icon,bool? star=null){
   float shift=row.Child?26*u:0;var pos=P()+Pt(shift,0);var size=Pt(W()-shift,(row.Child?38:44)*u);
-  string more=!row.Child&&row.Count>1?"同模 "+row.Count+" 件":"";float mw=more==""?0:Measure(more)+34*u;
+  string more=!row.Child&&row.Count>1?"同模 "+row.Count+" 件":"";float mw=more==""?0:Measure(more)+34*u,tail=star.HasValue?42*u:0;
   bool toggle=false;
   bool clicked=Hit("row/"+id,pos,size,out var hover);
-  bool inMore=more!=""&&ImGui.IsMouseHoveringRect(pos+Pt(size.X-Measure(action)-30*u-mw,0),pos+Pt(size.X-Measure(action)-30*u,size.Y));
+  bool inMore=more!=""&&ImGui.IsMouseHoveringRect(pos+Pt(size.X-tail-Measure(action)-30*u-mw,0),pos+Pt(size.X-tail-Measure(action)-30*u,size.Y));
+  bool inStar=star.HasValue&&hover&&ImGui.IsMouseHoveringRect(pos+Pt(size.X-tail-4*u,0),pos+size);
   if(clicked&&inMore){toggle=true;clicked=false;}
   Paint(pos,size,on||hover?active:row.Child?low:panel,8*u);
   if(icon!="")Icon(on?"CircleCheck":icon,pos+Pt(13*u,(size.Y-22*u)/2),22*u,on?good:muted);
   float top=(size.Y-F)/2,x=icon==""?14*u:46*u;
   if(part!=""){Label(pos+Pt(x,top),part,muted,F);x+=77*u;}
-  float right=size.X-Measure(action)-18*u;
+  float right=size.X-tail-Measure(action)-18*u;
   Label(pos+Pt(x,top),name,ink,F,false,right-x-mw-14*u);
   Label(pos+Pt(right,top),action,on?good:gold,F);
   if(more!=""){float at=right-12*u-mw;Label(pos+Pt(at+4*u,top),more,inMore?ink:muted,F);Chevron(pos+Pt(at+mw-14*u,size.Y/2),row.Open,inMore?ink:muted);}
-  if(hover)ImGui.SetTooltip(inMore?"外观完全一样的装备，点开可以挑其中一件":tip);
+  if(star.HasValue)Star(pos+Pt(size.X-22*u,size.Y/2),(inStar?10:9)*u,star.Value?gold:inStar?ink:new Vector4(muted.X,muted.Y,muted.Z,.45f));
+  if(hover)ImGui.SetTooltip(inStar?star.Value?"移出我的精选":"只收藏这一件":inMore?"外观完全一样的装备，点开可以挑其中一件":tip);
   At(P()-Pt(shift,0));
   if(toggle){if(!openLooks.Remove(row.Key))openLooks.Add(row.Key);return 2;}
-  return clicked?1:0;
+  return clicked?inStar?3:1:0;
  }
 }

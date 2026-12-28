@@ -173,6 +173,14 @@ class Cover(Case):
         Image.new('RGB', (40, 30), 'blue').save(base / 'preview.png')
         self.assertEqual(self.ask('cover', ids=['A'], file=str(self.picture()), onlyEmpty=True), dict(ignored=True))
 
+    def test_single_item_photo_is_kept_apart(self):
+        raw = io.BytesIO(); Image.new('RGB', (30, 60), 'red').save(raw, 'PNG')
+        shot = base64.b64encode(raw.getvalue()).decode()
+        one, whole = self.ask('lookpic', capture=shot, look='x1', pick=True), self.ask('lookpic', capture=shot, look='x1')
+        self.assertTrue(one['pick'] and not whole['pick'])
+        self.assertNotEqual(one['pic'], whole['pic'])
+        self.assertTrue(Path(one['pic']).is_file() and Path(whole['pic']).is_file())
+
     def test_discard_leaves_the_users_own_picture(self):
         self.mod('A', {WRIST: 'a0007_wrs.mdl'})
         own = Path(self.tmp.name) / 'mine.png'; Image.new('RGB', (9, 9)).save(own)

@@ -15,7 +15,7 @@ namespace StarBridge;
 public sealed partial class Plugin {
  ITextureReadbackProvider readback;
  sealed class Shot {
-  public string Root,Key,Title,Error="",Look="";
+  public string Root,Key,Title,Error="",Look="",Pick="";
   public long Due;
   public CancellationTokenSource Stopper=new();
   public Task<IDalamudTextureWrap> Request;
@@ -111,7 +111,7 @@ public sealed partial class Plugin {
  }
  void UpdatePhoto(){
   var s=shot;if(s==null)return;
-  if(!connected||path!=s.Root||(s.Look!=""?!cfg.Dresses.ContainsKey(s.Look):!opened||focus!=s.Key||section!="模组详情"||!list.ContainsKey(s.Key))){
+  if(!connected||path!=s.Root||(s.Pick!=""?!cfg.Picks.Any(x=>x.Id==s.Pick):s.Look!=""?!cfg.Dresses.ContainsKey(s.Look):!opened||focus!=s.Key||section!="模组详情"||!list.ContainsKey(s.Key))){
    EndPhoto();message="已退出拍摄，原封面未更改。";return;
   }
   if(s.Request?.IsCompleted==true){
@@ -127,6 +127,7 @@ public sealed partial class Plugin {
    try{
     var pixels=t.GetAwaiter().GetResult();
     EnsureConnection();Sync();
+    if(s.Pick!=""){Run("lookpic",new JsonObject{{"capture",pixels},{"look",s.Pick},{"pick",true}},Array.Empty<string>());EndPhoto();return;}
     if(s.Look!=""){Run("lookpic",new JsonObject{{"capture",pixels},{"look",s.Look}},Array.Empty<string>());EndPhoto();return;}
     if(!list.TryGetValue(s.Key,out var title)||title!=s.Title)throw new InvalidOperationException("目标模组已变动，请返回衣柜确认。");
     Run("cover",new JsonObject{{"capture",pixels}},new[]{s.Key});
