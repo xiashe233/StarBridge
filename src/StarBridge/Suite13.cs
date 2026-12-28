@@ -244,7 +244,8 @@ public sealed partial class Plugin {
    var c=pi.GetIpcSubscriber<Dictionary<Guid,string>>("Penumbra.GetCollections.V5").InvokeFunc();
    foreach(var entry in c)if(Effective(entry.Key,k).On)cols.Add(entry.Value);
   }catch{incomplete=true;}
-  string affected=(refs.Count>0?"旧版模组记录 "+string.Join("、",refs.Take(8))+"。":"")+(cols.Count>0?"启用合集 "+string.Join("、",cols.Take(8))+"。":"")+(incomplete?"部分合集读取失败。":"");
+  int picked=cfg.Picks.Count(x=>x.Mod==k);
+  string affected=(picked>0?"我的精选里有 "+picked+" 件来自它。":"")+(refs.Count>0?"旧版模组记录 "+string.Join("、",refs.Take(8))+"。":"")+(cols.Count>0?"启用合集 "+string.Join("、",cols.Take(8))+"。":"")+(incomplete?"部分合集读取失败。":"");
   return affected;
  }
  void Recycle13(JsonNode row){

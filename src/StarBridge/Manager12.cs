@@ -55,6 +55,7 @@ public sealed partial class Plugin {
    case "vault12":vault12=r;vaultPage=0;break;
    case "lookpic":
     string name=Str(r,"look");
+    if(Yes(r,"pick")){if(cfg.Picks.FirstOrDefault(x=>x.Id==name) is {} single)SetPick(single with{Cover=Str(r,"pic")});break;}
     if(cfg.Dresses.TryGetValue(name,out var set)){cfg.Dresses[name]=set with {Cover=Str(r,"pic")};
      for(int i=0;i<cfg.Diary.Count;i++)if(cfg.Diary[i].Name==name&&cfg.Diary[i].Set==set)cfg.Diary[i]=cfg.Diary[i] with {Set=cfg.Dresses[name]};
      Save();}

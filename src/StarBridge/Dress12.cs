@@ -158,9 +158,9 @@ public sealed partial class Plugin {
   try{
    if(!visible)return;
    if(connected&&Environment.TickCount64>=quickRefresh){quickRefresh=Environment.TickCount64+5000;Sync();}
-   for(int i=0;i<3;i++){
+   foreach(var (name,i) in new[]{("搭配",0),("精选",3),("衣柜",1),("收藏",2)}){
     if(i>0)Same();
-    if(Tab(new[]{"搭配","衣柜","收藏"}[i],quickTab==i)){quickTab=i;quickPage=0;}
+    if(Tab(name,quickTab==i)){quickTab=i;quickPage=0;}
    }
    Same();if(Mini("重绘"))Redraw(false);
    if(FindBox("quick12",ref quickQuery,"搜索名称或标签",W()))quickPage=0;
@@ -173,6 +173,7 @@ public sealed partial class Plugin {
      if(!connected){Hint("请先启用 Penumbra，才能读取模组");return;}
      if(B("保存当前搭配"))OpenSave();
      if(fit!=null&&fit.Steps.Count>0){Same();if(B("撤销上一步"))UndoFit();}
+     if(quickTab==3){QuickPicks();return;}
      if(OffHint())return;
     }
     var ids=QuickIds();

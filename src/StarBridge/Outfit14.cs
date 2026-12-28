@@ -60,13 +60,13 @@ public sealed partial class Plugin {
   }
   fit.Steps.Add(step);if(fit.Steps.Count>60)fit.Steps.RemoveAt(0);
  }
- void TryOn(string k,IEnumerable<Piece> pieces,bool locked=false){
+ void TryOn(string k,IEnumerable<Piece> pieces,bool locked=false,bool dye=false){
   SameActor();if(comparing)Compare(false);
   var wish=pieces.Where(p=>!locked||!roomLocks.Contains(p.Slot)).GroupBy(p=>p.Slot).Select(g=>g.First()).ToArray();
   if(wish.Length==0){message="这些部位都锁住了，先解锁再试";return;}
   var now=ReadEquipment();
   var next=wish.Select(p=>{
-   if(!now.TryGetValue(p.Slot,out var cur))return p;
+   if(dye||!now.TryGetValue(p.Slot,out var cur))return p;
    // Dyes picked during this round stay when another item of the same slot is tried.
    bool mine=fit!=null&&fit.After.TryGetValue(p.Slot,out var past)&&past==cur;
    return cfg.WipeDye&&!mine&&cur.Id!=p.Id?p:cur with{Id=p.Id};
@@ -131,6 +131,8 @@ public sealed partial class Plugin {
   RequestFit(all[(at+all.Count+offset)%all.Count],InRoom);
  }
  bool InRoom=>opened&&!folded&&section=="试衣间";
+ // These pages carry the undo and restore row themselves.
+ bool OwnBar=>opened&&!folded&&section is "试衣间" or "我的精选";
  void FitTick(){
   ulong id=player?.ContentId??0;
   if(fit!=null&&id!=0&&fit.Actor!=id)DropFit();
@@ -180,7 +182,7 @@ public sealed partial class Plugin {
     CoatHint(k);
    }
    if(!comparing)DyePanel();
-   if(fit!=null&&!InRoom)FitBar();
+   if(fit!=null&&!OwnBar)FitBar();
    Hint("关掉这个小窗，衣服还穿着。");
   }catch(Exception e){fitNote=message=e.Message;}
   finally{ImGui.End();ImGui.PopStyleVar();if(!open)fitShut=true;}
@@ -204,6 +206,8 @@ public sealed partial class Plugin {
    if(Primary("整套试穿"))TryOn(k,groups.Select(g=>WearTarget(g.FirstOrDefault(Trying)??g.First())).ToArray());
    Same();Hint("同部位优先用已试穿的款式，其余取第一件。");
   }
+  Hint("星星只收藏这一件，收进「我的精选」随意搭配。");
+  if(Check("收藏时连染色一起记住",ref cfg.PickDye))Save();
   if(wear.Count>8&&FindBox("wearQuery",ref wearSearch,"按装备名、部位或编号搜索",W()))wearPage=0;
   var rows=Folded(groups.SelectMany(g=>g),row=>Str(row,"look")==""?"":Str(row,"slot")+":"+Str(row,"look"),Trying,wearSearch==""?null:row=>
     Str(row,"name").Contains(wearSearch,StringComparison.OrdinalIgnoreCase)||
@@ -213,7 +217,8 @@ public sealed partial class Plugin {
   else wearPage=0;
   foreach(var row in rows.Skip(wearPage*8).Take(8)){
    var target=WearTarget(row.Row);bool on=Trying(row.Row);string name=Str(row.Row,"name");
-   int act=FoldLine("wear/"+target.Slot+"/"+target.Id+(row.Child?"/c":""),row,Str(row.Row,"part"),name,on?"试穿中":"试穿",name+"  #"+target.Id,on,"Shirt");
+   int act=FoldLine("wear/"+target.Slot+"/"+target.Id+(row.Child?"/c":""),row,Str(row.Row,"part"),name,on?"试穿中":"试穿",name+"  #"+target.Id,on,"Shirt",FindPick(k,target.Slot,target.Id)!=null);
+   if(act==3){FlipPick(k,target.Slot,target.Id,name,Str(row.Row,"look"));return;}
    if(act==1)TryOn(k,new[]{target});
    if(act!=0)return;
   }

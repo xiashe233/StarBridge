@@ -51,6 +51,13 @@ public sealed partial class Plugin {
    Label(p+Pt(0,(side-F)/2),partNames[slot],ink,F);
    if(Swatch("dyeA"+slot,p+Pt(76*u,0),side,piece.First,false,out _)){dyeSlot=slot;dyeSecond=false;open=true;}
    if(Swatch("dyeB"+slot,p+Pt(112*u,0),side,piece.Second,false,out _)){dyeSlot=slot;dyeSecond=true;open=true;}
+   if(fit.Owners.TryGetValue(slot,out var mod)&&fit.After.TryGetValue(slot,out var on)&&on.Id==piece.Id){
+    bool kept=FindPick(mod,slot,piece.Id)!=null;
+    bool tap=Hit("pickW"+slot,p+Pt(148*u,0),new Vector2(side),out var hot);
+    Star(p+Pt(148*u+side/2,side/2),(hot?10:9)*u,kept?gold:hot?ink:muted);
+    if(hot)ImGui.SetTooltip(kept?"移出我的精选":"只收藏这一件");
+    if(tap){FlipWorn(mod,piece);fitNote=message;}
+   }
    if(piece.First!=0||piece.Second!=0){
     float t=Measure("清除");
     if(Hit("dyeX"+slot,p+Pt(w-t-12*u,0),Pt(t+12*u,side),out var over))SetDyes(slot,0,0);

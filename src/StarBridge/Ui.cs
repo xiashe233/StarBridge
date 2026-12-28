@@ -12,7 +12,7 @@ public sealed partial class Plugin{
  static readonly string[] tabs={"模组管理","汉化中心","模组工坊","检测修复","系统设置"};
  static readonly string[] tabIcons={"Boxes","Languages","Hammer","ShieldCheck","Settings"};
  static readonly (string title,string icon)[][] Nav={
-  new[]{("模组",""),("首页","LayoutGrid"),("我的衣柜","Shirt"),("当前穿搭","Eye"),("下载中心","Download"),("安装记录","History"),("收藏与搭配",""),("我的收藏","Star"),("搭配方案","Layers"),("自动换装","RefreshCw"),("我的标签","BookMarked")},
+  new[]{("模组",""),("首页","LayoutGrid"),("我的衣柜","Shirt"),("当前穿搭","Eye"),("下载中心","Download"),("安装记录","History"),("收藏与搭配",""),("我的收藏","Star"),("我的精选","Gem"),("搭配方案","Layers"),("自动换装","RefreshCw"),("我的标签","BookMarked")},
   new[]{("翻译",""),("批量汉化","Languages"),("词库与记忆","BookMarked"),("翻译接口","Plug")},
   new[]{("改装",""),("更换目标","Shirt"),("升级旧包","PackageOpen"),("导出与拆分","Files")},
   new[]{("检测",""),("模组体检","ScanLine"),("冲突处理","Layers"),("整理",""),("空间清理","Files"),("备份与恢复","RotateCcw")},
@@ -314,7 +314,7 @@ public sealed partial class Plugin{
      if(asking.Count>0&&section!="浏览器组件"){
       if(B("浏览器传来一张封面    ·    选一下给哪个模组"))Navigate("浏览器组件");
      }
-     ImGui.BeginDisabled(Busy&&section is not ("试衣间" or "搭配方案" or "穿搭日历")||confirm!=null||newsOpen);
+     ImGui.BeginDisabled(Busy&&section is not ("试衣间" or "搭配方案" or "我的精选" or "穿搭日历")||confirm!=null||newsOpen);
      try{Content();}finally{ImGui.EndDisabled();}
     }catch(Exception e){message=e.Message;Wrap(e.Message);}
     
@@ -536,6 +536,7 @@ public sealed partial class Plugin{
    case "模组体检":case "资源重叠":Health();break;
    case "备份还原":Selected();Wrap("仅恢复此插件备份的文字。文件已被修改时会跳过。");if(Primary("恢复勾选项的原文"))Ask("确认恢复所选模组的文字备份？",()=>Run("restore"));break;
    case "搭配方案":Looks();break;
+   case "我的精选":PicksPage();break;
    default:Guide();break;
   }
  }

@@ -30,8 +30,9 @@ public sealed partial class Plugin {
   public string PriceIn="",PriceOut="";
   public bool QuickKey;
   public Dictionary<string,DressSet> Dresses=new();
+  public List<Pick> Picks=new();
   public bool Chosen32;
-  public bool AutoFind=true,KeepPack,AutoRedraw,WipeDye;
+  public bool AutoFind=true,KeepPack,AutoRedraw,WipeDye,PickDye;
   public string SearchDir="";
   public Dictionary<string,string> Parts=new(),Genders=new(),Rules=new(),Presets=new();
   public List<string> LabelNames=new(),RecentFits=new(),Repairs=new(),Pinned=new();
@@ -102,7 +103,7 @@ public sealed partial class Plugin {
   }
   if(!cfg.SilverLook){cfg.SilverLook=true;cfg.Theme=2;}
   if(cfg.Theme is <0 or >2)cfg.Theme=2;
-  cfg.Dresses??=new();cfg.Receipts??=new();cfg.IgnoredClash??=new();cfg.Web??=new();cfg.WebKey??="";cfg.SeenVersion??="";
+  cfg.Dresses??=new();cfg.Picks??=new();cfg.Receipts??=new();cfg.IgnoredClash??=new();cfg.Web??=new();cfg.WebKey??="";cfg.SeenVersion??="";
   if(cfg.Archive)cfg.DeletePack=false;
   CheckNews(upgraded);ClearCoverTemp();
   if(cfg.Translate<0||cfg.Translate>2)cfg.Translate=0;
@@ -399,7 +400,7 @@ public sealed partial class Plugin {
   if(ClashTick())return;
   if(opened&&pendingWords){pendingWords=false;Run("word");return;}
   if(!connected)return;
-  if(cardsDirty&&(quickOpen || opened&&section is "首页" or "安装记录" or "试衣间" or "穿搭日历" or "搭配方案" or "当前穿搭" or "我的标签" or "我的衣柜" or "我的收藏" or "批量汉化")){
+  if(cardsDirty&&(quickOpen || opened&&section is "首页" or "安装记录" or "试衣间" or "穿搭日历" or "搭配方案" or "我的精选" or "当前穿搭" or "我的标签" or "我的衣柜" or "我的收藏" or "批量汉化")){
    cardsDirty=false;Run("library");
   }
  }
