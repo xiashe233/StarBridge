@@ -145,11 +145,11 @@ public sealed partial class Plugin {
  }
  // Says that a mod is off and leads to its settings. Turning it on stays the player's choice.
  bool OffHint(){
-  if(fit==null||offMods.Length==0)return false;
+  if(fit==null||offMods.Length==0||OffAsking)return false;
   string k=offMods[0];
   Wrap("「"+Brief(list.GetValueOrDefault(k,k),24)+"」还没开启，现在看到的是原版装备。"+(offMods.Length>1?"另外还有 "+(offMods.Length-1)+" 个。":""));
   if(!B("去模组设置开启"))return false;
-  Show();detailFor=k;detailTab=0;Inspect(k);return true;
+  OpenModSettings(k);return true;
  }
  void FitBar(){
   // Act after the row is drawn, an error in between would leave the page greyed out.
@@ -166,7 +166,7 @@ public sealed partial class Plugin {
   bool open=true;
   ImGui.SetNextWindowSize(Pt(372*u,0),ImGuiCond.Always);
   ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding,Pt(17*u,14*u));
-  bool visible=ImGui.Begin("星匣  ·  试穿###star11Trial",ref open,ImGuiWindowFlags.AlwaysAutoResize|ImGuiWindowFlags.NoCollapse);
+  bool visible=ImGui.Begin("星匣  ·  试穿###star11Trial",ref open,ImGuiWindowFlags.AlwaysAutoResize|ImGuiWindowFlags.NoCollapse|Under);
   try{
    if(!visible)return;
    string k=fit.Last;
@@ -184,7 +184,7 @@ public sealed partial class Plugin {
    if(!comparing)DyePanel();
    if(fit!=null&&!OwnBar)FitBar();
    Hint("关掉这个小窗，衣服还穿着。");
-  }catch(Exception e){fitNote=message=e.Message;}
+  }catch(Exception e){fitNote=e.Message;Fail(e.Message);}
   finally{ImGui.End();ImGui.PopStyleVar();if(!open)fitShut=true;}
  }
  void FitPanel(string k){
@@ -206,7 +206,7 @@ public sealed partial class Plugin {
    if(Primary("整套试穿"))TryOn(k,groups.Select(g=>WearTarget(g.FirstOrDefault(Trying)??g.First())).ToArray());
    Same();Hint("同部位优先用已试穿的款式，其余取第一件。");
   }
-  Hint("星星只收藏这一件，收进「我的精选」随意搭配。");
+  Hint("只喜欢其中一件？点它右边的「收藏单件」，收进「我的精选」随意搭配。");
   if(Check("收藏时连染色一起记住",ref cfg.PickDye))Save();
   Same();if(Check("收藏时自动拍照",ref cfg.PickShot))SetAutoShot(cfg.PickShot);
   if(wear.Count>8&&FindBox("wearQuery",ref wearSearch,"按装备名、部位或编号搜索",W()))wearPage=0;

@@ -256,7 +256,8 @@ public sealed partial class Plugin{
   if(disposed)return;
   try{dialogs?.Draw();}catch(Exception e){message=e.Message;dialogs=null;}
   if(cfg.QuickKey&&shot==null&&!ImGui.GetIO().WantTextInput&&ImGui.GetIO().KeyCtrl&&ImGui.GetIO().KeyShift&&ImGui.IsKeyPressed(ImGuiKey.Q,false))OpenQuick();
-  if(!quickOpen&&!opened&&activeReceipt==null&&(fit==null||fitShut)&&!saveOpen&&askShot==""&&shot==null&&!CoverAsking)return;
+  if(!quickOpen&&!opened&&activeReceipt==null&&(fit==null||fitShut)&&!saveOpen&&shot==null&&(cardNow=DueCard())=="")return;
+  cardNow=DueCard();
   Style();
   try{
    if(shot!=null){CameraWindow();return;}
@@ -264,17 +265,17 @@ public sealed partial class Plugin{
    if(quickOpen)QuickWindow();
    if(fit!=null&&!fitShut)FittingWindow();
    if(saveOpen)SaveWindow();
-   if(askShot!="")ShotAskWindow();
-   else if(CoverAsking)CoverAskWindow();
+   DrawCard();
    if(activeReceipt!=null)DrawReceipt();
-  }catch(Exception ex){message=ex.Message;Fault(ex.Message);log.Error(ex,"星匣界面");}
+   if(!opened||folded){var view=ImGui.GetMainViewport();DrawTip(ImGui.GetForegroundDrawList(view),view.WorkPos,view.WorkSize);}
+  }catch(Exception ex){Fail(ex.Message);Fault(ex.Message);log.Error(ex,"星匣界面");}
   finally{Unstyle();}
  }
  void MainWindow(){
   var available=ImGui.GetMainViewport().WorkSize;
   ImGui.SetNextWindowSize(Pt(Math.Min(available.X*.94f,1232*u),Math.Min(available.Y*.91f,822*u)),ImGuiCond.FirstUseEver);
   ImGui.SetNextWindowSizeConstraints(Pt(Math.Min(available.X*.94f,866*u),Math.Min(available.Y*.9f,595*u)),Pt(5300,4600));
-  bool visible=BeginBare("星匣 "+Ver+"###XaesStar31",ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse);
+  bool visible=BeginBare("星匣 "+Ver+"###XaesStar31",ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoScrollbar|ImGuiWindowFlags.NoScrollWithMouse|Under);
   try{
    if(!visible)return;
    DropWindow();
@@ -303,7 +304,6 @@ public sealed partial class Plugin{
     if(lastContent!=section){lastContent=section;ImGui.SetScrollY(0);}
     using var largeText=cfg.Big?titleFace?.Push():null;
     try{
-     if(startNote!=""){Wrap(startNote);if(B("知道了"))startNote="";Div();}
      if(!cfg.Chosen32&&section is not ("翻译方式" or "免责声明")){
       if(B("尚未选择翻译方式    ·    立即设置"))Navigate("翻译方式");
      }
@@ -318,7 +318,7 @@ public sealed partial class Plugin{
      }
      ImGui.BeginDisabled(Busy&&section is not ("试衣间" or "搭配方案" or "我的精选" or "穿搭日历")||confirm!=null||newsOpen);
      try{Content();}finally{ImGui.EndDisabled();}
-    }catch(Exception e){message=e.Message;Wrap(e.Message);}
+    }catch(Exception e){Fail(e.Message);Wrap(e.Message);}
     
    }finally{ImGui.EndChild();}
    if(confirm!=null)ConfirmCard(anchor+Pt(nav+1,top+1),size-Pt(nav+2,top+footer+1));
@@ -337,6 +337,7 @@ public sealed partial class Plugin{
    if(stoppable&&Hit("stop31",at-Pt(9*u,6*u),Pt(Measure(link)+18*u,F+12*u),out _))StopJob();
    Label(at,link,stoppable?danger:gold,F*.9f);
    if(hover)ImGui.SetTooltip(Brief(state,200));
+   DrawTip(ImGui.GetForegroundDrawList(ImGui.GetWindowViewport()),anchor,size);
   }finally{ImGui.End();}
  }
  int Group(){
@@ -372,7 +373,7 @@ public sealed partial class Plugin{
    At(a+Pt(w-28*u-go,size.Y-62*u));
    var (keep,over)=(main,mainOver);if(risky){main=danger;mainOver=danger;}
    bool yes;try{yes=WideButton("confirmYes",verb,"",go,true,38);}finally{(main,mainOver)=(keep,over);}
-   if(yes){var action=confirm;confirm=null;try{action();}catch(Exception e){message=e.Message;}}
+   if(yes){var action=confirm;confirm=null;try{action();}catch(Exception e){Fail(e.Message);}}
   }finally{ImGui.EndChild();}
  }
  string pageQuery="";

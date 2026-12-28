@@ -57,7 +57,7 @@ public sealed partial class Plugin {
    else pi.GetIpcSubscriber<int,int,object>("Penumbra.RedrawObject.V5").InvokeAction(0,0);
    nextRedraw=Environment.TickCount64+1500;
    if(!automatic)message=all?"已请求重绘附近角色":"已请求重绘自己";
-  }catch{message="重绘失败，请确认 Penumbra 已启用";}
+  }catch{Fail("重绘失败，请确认 Penumbra 已启用");}
  }
  JObject CurrentState(){
   if(player==null||player.ContentId==0)throw new Exception("请先登录角色");

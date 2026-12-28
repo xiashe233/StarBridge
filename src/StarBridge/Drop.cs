@@ -65,7 +65,7 @@ public sealed partial class Plugin {
     if(files==null||files.Count==0||(dirs?.Count??0)!=0||files.Any(x=>!IsDropPath(x,false)))return;
     foreach(var f in files.Distinct(StringComparer.OrdinalIgnoreCase).ToArray())DropPackage(f);
    }finally{ImGui.SetCursorScreenPos(a);}
-  }catch(Exception ex){message="未接收拖放，请用「选择文件」。"+ex.Message;}
+  }catch(Exception ex){Fail("未接收拖放，请用「选择文件」。"+ex.Message);}
  }
  // Called immediately after the actual cover item, including its no-image placeholder.
  void DropCover(string key){
@@ -81,6 +81,6 @@ public sealed partial class Plugin {
     message="一次只接受一张 PNG、JPG、JPEG 或 WebP 图片。";return;
    }
    Run("cover",new JsonObject{{"file",files[0]}},new[]{key});
-  }catch(Exception ex){message="未接收封面，请用「设置封面」。"+ex.Message;}
+  }catch(Exception ex){Fail("未接收封面，请用「设置封面」。"+ex.Message);}
  }
 }
