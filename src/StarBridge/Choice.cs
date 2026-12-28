@@ -12,11 +12,11 @@ public sealed partial class Plugin {
  volatile int modelProgress;
  string modelStatus="";
  bool readyLocal,waitingPrompt;
- bool LocalOK=>readyLocal&&modelProbe==null;
+ bool LocalOK=>(readyLocal||readyFine)&&modelProbe==null;
  bool NeedChoice=>!cfg.Chosen32||cfg.Translate==0&&!LocalOK;
  bool ManualApi=>cfg.Translate==2||useApi&&cfg.Translate!=1;
  void ProbeModel(){
-  if(modelProbe==null&&modelInstall==null)modelProbe=Task.Run(()=>ModelStore.Ready(data));
+  if(modelProbe==null&&modelInstall==null)modelProbe=Task.Run(()=>{readyFine=FineStore.Ready(data);return ModelStore.Ready(data);});
  }
  void SetupModel(string source){
   if(modelInstall!=null||modelProbe!=null)return;
@@ -27,10 +27,11 @@ public sealed partial class Plugin {
   modelInstall=Task.Run(()=>ModelStore.Install(data,source,n=>modelProgress=n,cancel),cancel);
  }
  void CheckSetup(){
+  CheckFine();
   if(modelProbe?.IsCompleted==true){
    readyLocal=modelProbe.IsCompletedSuccessfully&&modelProbe.Result;
    modelProbe=null;
-   if(cfg.Chosen32&&cfg.Translate==0&&!readyLocal){cfg.Chosen32=false;section="翻译方式";modelStatus="模型缺失或校验失败，请重新导入、下载或选择 API。";Save();}
+   if(cfg.Chosen32&&cfg.Translate==0&&!readyLocal&&!readyFine){cfg.Chosen32=false;section="翻译方式";modelStatus="模型缺失或校验失败，请重新导入、下载或选择 API。";Save();}
   }
   if(modelInstall?.IsCompleted==true){
    var t=modelInstall;modelInstall=null;
@@ -38,6 +39,7 @@ public sealed partial class Plugin {
    modelCancel.Dispose();modelCancel=null;
    if(t.IsCompletedSuccessfully){
     readyLocal=true;modelStatus="模型已校验，可在本机离线翻译。";
+    if(activateWhenReady)cfg.Fine=false;
     if(!cfg.Chosen32||cfg.Translate==0||activateWhenReady)SetMode(0);
     Notice(modelStatus);
    }else{
@@ -76,17 +78,18 @@ public sealed partial class Plugin {
  }
  void ModePage(){
   bool installing=modelInstall!=null;
-  string status=NeedChoice?"首次使用   ·   请选择翻译方式":cfg.Translate==0?"当前使用本地机翻":cfg.Translate==2?"当前使用 API 翻译":"当前仅安装";
+  string status=NeedChoice?"首次使用   ·   请选择翻译方式":cfg.Translate==0?"当前使用本地机翻  ·  "+LocalName:cfg.Translate==2?"当前使用 API 翻译":"当前仅安装";
   Gold(status);
   Hint("随时可以在系统设置切换。没有选好之前，新的安装任务会保留在本次队列里。");
-  ModePanel("Cpu","本地机翻    ·    "+(LocalOK?"已安装":modelProbe!=null?"检查中":installing?"安装中":"独立模型  67.5 MiB"),"英译中 1.9   /   无需密钥，模型安装后可离线使用。升级插件时沿用本机模型。");
+  FinePanel();
+  ModePanel("Cpu","小模型    ·    "+(modelProbe==null&&readyLocal?cfg.Chosen32&&cfg.Translate==0&&!UseFine?"使用中":"已安装":modelProbe!=null?"检查中":installing?"安装中":"67.5 MiB"),"英译中 1.9   /   原来的本地机翻。速度快，占用小，长句子容易翻错。");
   if(installing){
    int n=modelProgress;
    ImGui.ProgressBar(n/100f,Pt(Math.Max(100*u,W()-135*u),34*u),n==100?"校验并安装模型…":"正在下载   "+n+"%");
    Same();if(B("取消下载"))modelCancel.Cancel();
   }else if(modelProbe==null){
-   if(LocalOK){
-    if(Primary("使用本地机翻"))SetMode(0);
+   if(readyLocal){
+    if(Primary("使用小模型"))UseLocal(false);
     Same();if(B("重新校验"))ProbeModel();
     Same();if(B("打开模型目录"))OpenDir(ModelStore.Location(data));
    }else{

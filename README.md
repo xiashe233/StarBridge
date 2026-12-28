@@ -44,7 +44,8 @@
 
 | 方式 | 适合谁 | 怎么设置 |
 | --- | --- | --- |
-| 本地机翻 | 想离线翻译英文，不想申请密钥 | 点「下载并使用」。下载失败时可手动下载 [英译中模型](https://github.com/xiashe233/StarBridge/releases/download/v1.0.0.0/translate-en_zh-1_9.argosmodel)（约 67.5 MiB），点「导入模型包」选原文件，无需解压。 |
+| 小模型 | 想离线翻译英文，电脑配置较低 | 点「下载并使用」。下载失败时可手动下载 [英译中模型](https://github.com/xiashe233/StarBridge/releases/download/v1.0.0.0/translate-en_zh-1_9.argosmodel)（约 67.5 MiB），点「导入模型包」选原文件，无需解压。 |
+| 腾讯混元 | 想离线翻译，又想翻得准 | 点「下载腾讯混元」，约 1.06 GB，下完就能用。比小模型慢一些。 |
 | API 翻译 | 已有在线翻译接口或本机 Ollama 模型 | 点「选择 API 并设置」，选 DeepSeek、Ollama 或兼容 Chat Completions 的接口。填入完整地址、模型名和密钥，点「使用此接口」。本机服务可留空密钥。 |
 | 仅安装 | 想先试穿，之后再翻译 | 点「仅安装，保留原文」。无需下载模型或填写密钥。 |
 

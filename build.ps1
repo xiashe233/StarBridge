@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-param([Parameter(Mandatory)][string]$DalamudDir,[string]$TexToolsDir='',[Parameter(Mandatory)][string]$ReleaseZip,[string]$Python='python',[string]$ConvertExe='',[string]$RefDir="$PSHOME/ref")
+param([Parameter(Mandatory)][string]$DalamudDir,[string]$TexToolsDir='',[Parameter(Mandatory)][string]$ReleaseZip,[string]$Python='python',[string]$ConvertExe='',[string]$LlamaDir='',[string]$RefDir="$PSHOME/ref")
 $ErrorActionPreference='Stop'
 $dal=(Resolve-Path -LiteralPath $DalamudDir).Path
 if(!$ConvertExe -and !$TexToolsDir){throw 'Give -TexToolsDir, or -ConvertExe with a ready StarConvert.exe'}
@@ -49,6 +49,9 @@ if($LASTEXITCODE){throw 'StarConvert compilation failed'}
 Write-Output 'StarConvert ready'
 $deps=& $py -c "import sysconfig;print(sysconfig.get_path('purelib'))"
 if($LASTEXITCODE){throw 'Missing Python'}
+$llama=@()
+if($LlamaDir){$llama=@('--add-binary',"$((Resolve-Path -LiteralPath $LlamaDir).Path)/llama-server.exe:llama",'--add-data',"$((Resolve-Path -LiteralPath $LlamaDir).Path)/LICENSE:llama")}
+else{Write-Warning 'No -LlamaDir. This build cannot run the Tencent model.'}
 Push-Location $base
 try{
 # Some Python runtimes load a bundled certificate distrust list next to ssl.py
@@ -57,7 +60,7 @@ $runtimeData=@()
 $sslData=& $py -X utf8 -c "import ssl,pathlib; print(pathlib.Path(ssl.__file__).with_name('codex-rejected-cas.pem'))"
 if($LASTEXITCODE -ne 0){throw 'unable to locate SSL runtime files'}
 if(Test-Path -LiteralPath $sslData -PathType Leaf){$runtimeData+=@('--add-data',"${sslData}:.")}
-& $py -X utf8 -m PyInstaller --onedir --console --noupx --noconfirm --name StarCore --log-level WARN @runtimeData --add-data "data/notices:notices" --add-data "data/StarConvert.exe:." --add-data "data/catalog.json:." --add-data "data/anim.json:." --add-data "data/hair.json:." --add-data "data/expanded.flag:." --add-data "$PSScriptRoot/src/StarCore/ffnames.json:." --add-binary "$deps/sentencepiece.libs/*.dll:sentencepiece.libs" --add-binary "$deps/sentencepiece.libs/msvcp*.dll:." --collect-binaries ctranslate2 --exclude-module tkinter --exclude-module torch --exclude-module transformers --distpath $out "$PSScriptRoot/src/StarCore/core.py"
+& $py -X utf8 -m PyInstaller --onedir --console --noupx --noconfirm --name StarCore --log-level WARN @runtimeData @llama --add-data "data/notices:notices" --add-data "data/StarConvert.exe:." --add-data "data/catalog.json:." --add-data "data/anim.json:." --add-data "data/hair.json:." --add-data "data/expanded.flag:." --add-data "$PSScriptRoot/src/StarCore/ffnames.json:." --add-binary "$deps/sentencepiece.libs/*.dll:sentencepiece.libs" --add-binary "$deps/sentencepiece.libs/msvcp*.dll:." --collect-binaries ctranslate2 --exclude-module tkinter --exclude-module torch --exclude-module transformers --distpath $out "$PSScriptRoot/src/StarCore/core.py"
 if($LASTEXITCODE -ne 0){throw 'engine build failed'}
 
 

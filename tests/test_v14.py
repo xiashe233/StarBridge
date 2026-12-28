@@ -42,7 +42,7 @@ class Case(unittest.TestCase):
         base.mkdir()
         for _, rel in [*(files or {}).items(), *[x for g in groups for o in g.get('Options', []) + g.get('Containers', []) for x in o.get('Files', {}).items()]]:
             (base / rel).write_bytes(mdl(rel.split('.')[0]))
-        meta = dict(FileVersion=4, Name=more.pop('Name', key), Author='', Identifier=str(uuid.uuid4()),
+        meta = dict(FileVersion=4, Name=more.pop('Name', key), Author=more.pop('Author', ''), Identifier=str(uuid.uuid4()),
                     DefaultData=dict(Files=files or {}, FileSwaps={}, Manipulations=[]), Groups=list(groups), **more)
         (base / 'meta.json').write_bytes(hub.encode(meta))
         return base

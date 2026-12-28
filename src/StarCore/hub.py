@@ -250,6 +250,7 @@ def build(root,source,job,opts,stop,report):
   engine.guard(stop)
   if opts.get('preflight'):opts['preflight'](m,stage)
   if job not in ('move','hair') and any(opts['flags']):
+   engine.names.add_author(m.get('Author'))
    model=engine.Engine();md=library.load(stage/'meta.json');flags=opts['flags']
    selected=md.select(flags)
    stats['candidates']=len(selected)
