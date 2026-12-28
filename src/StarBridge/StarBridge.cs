@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.0.1")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.2")]
 namespace StarBridge;
 public sealed partial class Plugin : IDalamudPlugin {
  readonly IDalamudPluginInterface pi;
@@ -116,7 +116,7 @@ public sealed partial class Plugin : IDalamudPlugin {
 
  readonly ICommandManager commands;
  bool opened;
- string search="",message="将模组包拖到窗口任意位置即可导入。";
+ string search="";
  Dictionary<string,string> list=new();
  string path="";
  Guid current;

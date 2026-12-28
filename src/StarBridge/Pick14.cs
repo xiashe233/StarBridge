@@ -52,7 +52,7 @@ public sealed partial class Plugin {
   if(!list.ContainsKey(p.Mod))throw new Exception("这件的模组不在了  "+p.ModName);
   TryOn(p.Mod,new[]{new Piece(p.Slot,p.Item,p.First,p.Second)},false,p.Dye);
   message="已穿上  "+PickTitle(p);
-  pickNext=0;pickNote=Rival(p);
+  pickNext=0;pickNote=Rival(p);pickAsk=pickNote!=""&&rivalTold.Add(p.Id);
  }
  // Two mods that replace the same vanilla item cannot both be seen.
  string Rival(Pick p){
@@ -106,7 +106,7 @@ public sealed partial class Plugin {
   Hint(Busy?progress:Brief(message,46));
  }
  bool RivalHint(){
-  if(pickNote=="")return false;
+  if(pickNote==""||pickAsk)return false;
   Wrap(pickNote);
   bool go=B("去冲突处理");Same();if(B("知道了##rival"))pickNote="";
   if(ImGui.IsItemHovered())ImGui.SetTooltip("想两件都用，可以在冲突处理里把其中一件换到别的装备");
@@ -114,7 +114,7 @@ public sealed partial class Plugin {
   pickNote="";Show();Navigate("冲突处理");return true;
  }
  void PickGrid(string query,float bottom,float ideal){
-  if(cfg.Picks.Count==0){Hint("还没有精选。在模组详情的「试穿」页，点装备右边的星星就能收进来。");return;}
+  if(cfg.Picks.Count==0){Hint("还没有精选。在模组详情的「试穿」页，点装备右边的「收藏单件」就能收进来。");return;}
   var items=ShownPicks(query);
   if(items.Length==0){Hint("这里还没有。");return;}
   if(Environment.TickCount64>=pickNext){

@@ -154,7 +154,7 @@ public sealed partial class Plugin {
   ImGui.SetNextWindowSize(Pt(Math.Min(view.X*.94f,475*u),Math.Min(view.Y*.9f,593*u)),ImGuiCond.FirstUseEver);
   ImGui.SetNextWindowSizeConstraints(Pt(360*u,340*u),Pt(950*u,1250*u));
   ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding,Pt(16*u,14*u));
-  bool visible=ImGui.Begin("星匣   ·   快捷衣柜###starQuick12",ref quickOpen,ImGuiWindowFlags.NoCollapse);
+  bool visible=ImGui.Begin("星匣   ·   快捷衣柜###starQuick12",ref quickOpen,ImGuiWindowFlags.NoCollapse|Under);
   try{
    if(!visible)return;
    if(connected&&Environment.TickCount64>=quickRefresh){quickRefresh=Environment.TickCount64+5000;Sync();}
@@ -201,7 +201,7 @@ public sealed partial class Plugin {
     }
    }finally{ImGui.EndDisabled();}
    if(Busy)Hint(progress);else Hint(Brief(message,46));
-  }catch(Exception e){message=e.Message;Wrap(message);}
+  }catch(Exception e){Fail(e.Message);Wrap(e.Message);}
   finally{ImGui.End();ImGui.PopStyleVar();}
  }
 }

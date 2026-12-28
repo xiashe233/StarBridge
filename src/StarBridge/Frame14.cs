@@ -121,7 +121,7 @@ public sealed partial class Plugin {
   bool visible=ImGui.Begin("收藏时自动拍照？###star14Shot",ref open,ImGuiWindowFlags.AlwaysAutoResize|ImGuiWindowFlags.NoCollapse|ImGuiWindowFlags.NoSavedSettings);
   try{
    if(!visible)return;
-   Wrap("开启后，每次点星星收藏单件，都会自动穿上它并打开拍照，取景框直接对准那个部位。以后一眼就能看出是哪件衣服。");
+   Wrap("开启后，每次点「收藏单件」，都会自动穿上它并打开拍照，取景框直接对准那个部位。以后一眼就能看出是哪件衣服。");
    Hint("只换外观，不会开关模组。随时可以在「试穿与快捷键」里改。");
    Gap(3*u);
    if(Primary("开启，现在就拍")){askShot="";SetAutoShot(true);AutoShoot(id);}

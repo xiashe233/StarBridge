@@ -122,7 +122,7 @@ public sealed partial class Plugin {
   InvalidateOrder();
   if(keepPrefs)return;
   try{string f=prefs+".tmp";File.WriteAllText(f,JsonSerializer.Serialize(cfg,json));File.Move(f,prefs,true);}
-  catch(Exception e){message="设置未保存  "+e.Message;}
+  catch(Exception e){Fail("设置未保存  "+e.Message);}
  }
  void Stop(){
   disposed=true;web?.Dispose();web=null;EndPhoto();titleFace?.Dispose();modelCancel?.Cancel();token=pass=reviewPW="";Save();dialogs?.Reset();
@@ -162,7 +162,7 @@ public sealed partial class Plugin {
   cfg.History.Insert(0,DateTime.Now.ToString("MM/dd HH:mm")+"   "+Brief(message,490));
   if(cfg.History.Count>100)cfg.History.RemoveRange(100,cfg.History.Count-100);
   Save();
-  if(popup&&cfg.Notify)try{toast?.ShowNormal("星匣  "+Brief(message.Replace('\n',' '),72));}catch{}
+  if(popup&&cfg.Notify&&!AnyOpen)try{toast?.ShowNormal("星匣  "+Brief(message.Replace('\n',' '),72));}catch{}
  }
  void EnsureConnection(){
   if(!connected||path.Length==0)throw new Exception("请先启用 Penumbra 并设置模组根目录");
@@ -262,7 +262,7 @@ public sealed partial class Plugin {
    if(op is "install" or "inspect" or "probe"){DownloadError(j,r);QueueFailure(j,fail);Notice(fail,false);return;}
    if(op is "upgradeInstalled" or "upgrade" or "upgradeMany")LogRepair(fail);
    if(op=="component")componentNote=fail;
-   Notice(fail);return;
+   Notice(fail,!AnyOpen);Fail(fail);if(!AnyOpen)trouble="";return;
   }
   if(Yes(r,"ignored"))return;
   switch(op){

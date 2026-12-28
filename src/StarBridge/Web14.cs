@@ -208,7 +208,7 @@ public sealed partial class Plugin {
  // ---- cover row on the detail page ----
  bool CoverRow(string k,float width){
   if(cfg.WebCover==0){
-   if(WideButton("webCover",webChoice?"先选一种方式":"用原网站的封面","ArrowUpRight",width,false,38))webChoice=!webChoice;
+   if(WideButton("webCover","用原网站的封面","ArrowUpRight",width,false,38))webChoice=true;
    return false;
   }
   var p=P();float half=(width-9*u)/2;
@@ -222,14 +222,7 @@ public sealed partial class Plugin {
   return false;
  }
  void CoverChoice(string k){
-  if(cfg.WebCover==0&&webChoice){
-   Gold("封面想怎么弄？选一次就记住，以后可在「系统设置 → 目录与监听」改");
-   if(Primary("自己复制粘贴")){SetWebMode(1);return;}
-   Same();Hint("打开网页，右键复制图片，回来点「粘贴为封面」。");
-   if(B("装浏览器组件")){SetWebMode(2);Navigate("浏览器组件");return;}
-   Same();Hint("装在 Edge 里，下载模组时自动把网站大图带过来。");
-   Gap(4*u);
-  }else if(Str(detail,"pic")==""){
+  if(Str(detail,"pic")==""){
    Hint("想用原网站的封面？打开网页复制图片，再点「粘贴为封面」。下载模组时顺手复制一张，装好就能直接贴。");Gap(4*u);
   }
  }
@@ -242,7 +235,7 @@ public sealed partial class Plugin {
  // Waits for a quiet moment, and briefly for a mod that was added a second ago to be listed.
  bool CoverAsking{get{
   if(asking.Count==0||coverLater||!connected||list.Count==0||shot!=null)return false;
-  if(condition13!=null&&(condition13[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]||Loading14))return false;
+  if(Quiet14)return false;
   var a=asking[0];return a.Near==""||list.ContainsKey(a.Near)||Environment.TickCount64-a.Time>20000;
  }}
  string CoverGuess(WebArrival a)=>list.ContainsKey(a.Near)?a.Near:list.Keys.OrderByDescending(InstalledAt).FirstOrDefault()??"";
