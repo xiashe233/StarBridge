@@ -5,6 +5,16 @@ GEAR,DANCES=json.loads((RES/'catalog.json').read_bytes())
 ANIM=json.loads((RES/'anim.json').read_bytes())
 SLOTS={'met':'Head','top':'Body','glv':'Hands','dwn':'Legs','sho':'Feet'}
 CN={'met':'头部','top':'身体','glv':'手部','dwn':'腿部','sho':'脚部'}
+# Accessories are listed by the plugin from the game's own item table, see core.init.
+JEWELS={'ear':'Ears','nek':'Neck','wrs':'Wrists','rir':'RFinger','ril':'LFinger'}
+CN.update(ear='耳饰',nek='项链',wrs='手镯',rir='右戒指',ril='左戒指')
+def extend(p):
+ try:rows=read(p.read_bytes()) if p.is_file() and not linked(p) and p.stat().st_size<16*1024**2 else []
+ except (OSError,ValueError):return
+ have={(r[1],r[2],r[5]) for r in GEAR}
+ for row in rows:
+  if len(row)!=6 or not isinstance(row[0],str) or row[1] not in JEWELS or not re.fullmatch(r'a\d{4}',str(row[2])) or not all(type(x)==int and 0<=x<2**31 for x in row[3:]):continue
+  if (row[1],row[2],row[5]) not in have:GEAR.append(row)
 RACES=['Midlander','Highlander','Elezen','Miqote','Roegadyn','Lalafell','AuRa','Hrothgar','Viera']
 def choices(m):
  result={}
@@ -14,7 +24,7 @@ def choices(m):
    if path.endswith('.pap') and '/bt_common/emote/' in path:
     for n,c,k,l in DANCES:
      if path.endswith(('/'+k+'_loop.pap','/'+k+'.pap')):result['dance:'+k]=n+'  '+c
-   a=re.fullmatch(r'chara/equipment/(e\d{4})/model/c\d{4}e\d{4}_(met|top|glv|dwn|sho)\.mdl',path)
+   a=re.fullmatch(r'chara/equipment/(e\d{4})/model/c\d{4}e\d{4}_(met|top|glv|dwn|sho)\.mdl',path) or re.fullmatch(r'chara/accessory/(a\d{4})/model/c\d{4}a\d{4}_(ear|nek|wrs|rir|ril)\.mdl',path)
    if a:
     eq,slot=a.groups()
     names=[g[0] for g in GEAR if g[1:3]==[slot,eq]]
@@ -66,17 +76,19 @@ def dance(m,stage,old,target):
    files[key]=duplicate(stage,v,b)
    if a[2]=='pap':count+=1
  if not count:raise ValueError('未找到可转移动作')
+KEEP=dict(ear='DoNotHideEarrings',nek='DoNotHideNecklace',wrs='DoNotHideBracelets',rir='DoNotHideRingR',ril='DoNotHideRingL')
 def gear(m,stage,slot,old,target):
  name,s,new,variant,mat,item=target
  if s!=slot:raise ValueError('只支持同部位装备')
- base='chara/equipment/'+old+'/'
+ jewel=slot in JEWELS;part_name=JEWELS[slot] if jewel else SLOTS[slot]
+ base=('chara/accessory/' if jewel else 'chara/equipment/')+old+'/'
  changed=0;claimed=set();seen=set();mats=set();needed=set()
  for obj in maps(m):
   files=obj.get('Files') or {};pending={}
   for key,v in list(files.items()):
    if not key.startswith(base) or '_'+slot not in key:continue
    if key.endswith('.mdl'):
-    race=re.search(r'/c(\d{4})e\d{4}_',key)
+    race=re.search(r'/c(\d{4})[ea]\d{4}_',key)
     if not race:raise ValueError('不支持的装备模型路径')
     rc=int(race[1])//100;seen.add(rc)
     if rc<1 or rc>18:raise ValueError('特殊种族模型暂不支持')
@@ -98,10 +110,11 @@ def gear(m,stage,slot,old,target):
    files[k]=v
   for mod in obj.get('Manipulations') or []:
    x=mod.get('Manipulation',{})
-   if x.get('SetId')==int(old[1:]) and x.get('Slot')==SLOTS[slot] and mod['Type'] in ('Eqdp','Eqp','Est'):
+   if jewel and mod['Type']=='GlobalEqp' and x.get('Condition')==int(old[1:]) and x.get('Type')==KEEP[slot]:x['Condition']=int(new[1:])
+   if x.get('SetId')==int(old[1:]) and x.get('Slot')==part_name and mod['Type'] in ('Eqdp','Eqp','Est'):
     x['SetId']=int(new[1:])
     if mod['Type']=='Eqdp':claimed.add((x.get('Race'),x.get('Gender')))
-   if x.get('PrimaryId')==int(old[1:]) and x.get('EquipSlot')==SLOTS[slot] and mod['Type']=='Imc':
+   if x.get('PrimaryId')==int(old[1:]) and x.get('EquipSlot')==part_name and mod['Type']=='Imc':
     x.update(PrimaryId=int(new[1:]),Variant=variant)
     x['Entry']['MaterialId']=mat
  if not changed:raise ValueError('没有匹配的模型')
@@ -110,13 +123,13 @@ def gear(m,stage,slot,old,target):
   if rc in (1,2):continue
   race=RACES[(rc-1)//2];gender='Male' if rc%2 else 'Female'
   if (race,gender) in claimed:continue
-  entry=3<<(2*list(SLOTS).index(slot))
-  m.setdefault('DefaultData',{}).setdefault('Manipulations',[]).append(dict(Type='Eqdp',Manipulation=dict(Race=race,Gender=gender,SetId=int(new[1:]),Slot=SLOTS[slot],Entry=entry)))
+  entry=3<<(2*list(JEWELS if jewel else SLOTS).index(slot))
+  m.setdefault('DefaultData',{}).setdefault('Manipulations',[]).append(dict(Type='Eqdp',Manipulation=dict(Race=race,Gender=gender,SetId=int(new[1:]),Slot=part_name,Entry=entry)))
 def clone(source,stage,key,target):
  m=read((source/'meta.json').read_bytes())
  if key not in choices(m) or target not in [v for _,v in targets(key)]:raise ValueError('模组或可选目标已变化')
  verify(m,source)
- if any(not k.endswith('.tex') for x in maps(m) for k in x.get('FileSwaps') or {}) or any(g.get('Type')=='Imc' for g in m.get('Groups',[])):raise ValueError('暂不转换含非贴图 FileSwaps 或专用 IMC 分组的模组')
+ check_compatibility(m,key)
  for p in source.rglob('*'):
   if linked(p):raise ValueError('跳过含链接的目录')
   if p.is_file() and p.name not in ('meta.json','.star-install','heliosphere.json'):
@@ -131,3 +144,20 @@ def clone(source,stage,key,target):
  verify(m,stage)
  return m
 
+
+def check_compatibility(m,key):
+ slot,old=key.split(':')
+ if slot=='dance':
+  touches=lambda p:'/emote/'+old in p
+ else:
+  touches=lambda p:('/accessory/' if slot in JEWELS else '/equipment/')+old+'/' in p and '_'+slot in p
+ for obj in maps(m):
+  for src,dst in (obj.get('FileSwaps') or {}).items():
+   if not src.endswith('.tex') and (touches(src.lower()) or touches(dst.lower())):
+    raise ValueError('所选目标还借用了游戏内的模型、动作或材质，无法连同借用关系迁移。请换用独立资源版本。')
+ if slot=='dance':return
+ for group in m.get('Groups') or []:
+  if str(group.get('Type')).lower()!='imc':continue
+  ident=group.get('Identifier') or {}
+  if not isinstance(ident,dict) or not ident.get('PrimaryId') or str(ident.get('PrimaryId'))==str(int(old[1:])):
+   raise ValueError('分组「'+str(group.get('Name',''))+'」单独控制装备材质版本，暂时无法迁移。可先在原装备上试穿。')

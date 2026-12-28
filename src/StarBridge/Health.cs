@@ -17,8 +17,11 @@ public sealed partial class Plugin {
   Hint(conflicts
    ?"多个模组替换同一路径时，实际显示取决于合集、选项和优先级。先在 Penumbra 对照，确有问题再停用其中一个。"
    :"检查可读取的 v4 模组，包含未启用的选项。文件丢失时，可从同一版本的原始 PMP 补回。扫描不会写入模组。");
+  if(conflicts&&Primary("只看角色当前冲突")){Navigate("冲突处理");ScanConflict("");return;}
+  if(!conflicts&&B("查找范围与备份"))Navigate("备份管理");
+  if(!conflicts)Same();
   if(Primary(diagnosis==null?(conflicts?"检测资源重叠":"开始体检"):"重新检测")){
-   healthSubPages.Clear();otherPage=repairPage=0;showOther=false;
+   repairSummary="";legacyPage=0;healthSubPages.Clear();otherPage=repairPage=0;showOther=false;
    Run("health",null,Array.Empty<string>());
   }
   Same();if(B(conflicts?"查看缺失文件":"查看资源重叠")){Navigate(conflicts?"模组体检":"资源重叠");return;}
@@ -30,7 +33,7 @@ public sealed partial class Plugin {
     Wrap("例如两件上衣都替换同一件装备，可以先停用不想显示的那件，再检查角色外观。此处的开关只设置当前编辑合集。");
    }else{
     Gold("如果衣服缺了贴图或模型");
-    Wrap("扫描后，点模组旁的「选择原始 PMP」，核对修复清单，再确认补回。旧模型可转到工坊尝试升级，重复文件只作提示。");
+    Wrap("开始体检后，星匣会查找匹配的原包。点「一键修复」补回缺失资源。旧模型或旧材质可在这里生成升级副本。");
    }
    return;
   }
@@ -38,6 +41,7 @@ public sealed partial class Plugin {
   if(conflicts)HealthOverlaps();else HealthMissing();
  }
  void HealthMissing(){
+  ClinicActions();Div();
   var missing=Arr(diagnosis,"missing");
   if(missing.Count==0)Wrap("本次扫描没有发现缺失的资源文件。");
   else{
@@ -50,6 +54,10 @@ public sealed partial class Plugin {
     try{
      ImGui.Separator();
      Wrap(Str(result,"name",k)+"    ·    "+paths.Count+" 个文件");
+     if(Str(result,"tag")!=""){
+      if(Primary("补回 "+Str(result,"count")+" 个文件"))RequestRepair(new[]{result});
+      Same();
+     }else Hint(Str(result,"reason","未找到可核对的原包。请选同版本 PMP，或从作者处重新下载。空文件和无法读取的现有文件需手动核对。"));
      if(B("选择原始 PMP"))PickRepair(k);
      if(list.ContainsKey(k)){Same();if(B("在 Penumbra 中查看"))Jump(k);}
      HealthPaths(paths,"missingFiles/"+k,3);
@@ -57,11 +65,10 @@ public sealed partial class Plugin {
    }
   }
   Div();
-  var other=lines.Select(x=>x.ToString()).Where(x=>x.StartsWith("旧模型")||x.StartsWith("重复文件")).ToList();
+  var other=lines.Select(x=>x.ToString()).Where(x=>x.StartsWith("重复文件")).ToList();
   if(other.Count==0)return;
-  if(B(showOther?"收起其他提示":"展开旧模型和重复文件")){showOther=!showOther;otherPage=0;}
-  if(other.Any(x=>x.StartsWith("旧模型"))){Same();if(B("前往升级旧包"))Navigate("升级旧包");}
-  Hint("旧模型可在工坊通过 TexTools 另存升级副本。多个模组可能各自需要相同文件，删除会使引用失效。");
+  if(B(showOther?"收起其他提示":"查看重复文件")){showOther=!showOther;otherPage=0;}
+  Hint("多个模组可能各自需要相同文件，删除会使引用失效。");
   if(!showOther)return;
   Hint("每类最多展示 150 条。");
   if(other.Count>6)Pager("otherFiles",ref otherPage,other.Count,6);
@@ -100,7 +107,6 @@ public sealed partial class Plugin {
     if(root!=path||k!=repairMod||tag!=Str(repairInfo,"tag"))throw new Exception("修复清单已变化，请重新预览");
     Run("repair",new JsonObject{{"file",pack},{"tag",tag}},new[]{k});
    });
-   ImGui.SetScrollY(0);
   }
   Same();if(B("更换原包"))PickRepair(k);
   Same();if(B("取消修复")){repairMod="";repairInfo=null;repairSrc="";return;}
@@ -145,7 +151,7 @@ public sealed partial class Plugin {
    EnsureCollection(id);
    if(root!=path||!list.TryGetValue(k,out var actual)||actual!=title||State(k).enabled!=wasEnabled)
     throw new Exception("模组或启用状态已变化，请重新核对");
-   Toggle(k,!wasEnabled);AutoRedraw();
+   Toggle(k,!wasEnabled);
    if(State(k).enabled==wasEnabled)throw new Exception("未确认状态已更新，请在 Penumbra 核对");
    Notice("已在「"+currentName+"」中"+action+"「"+title+"」。资源路径仍会列出，便于随时切换。");
   });

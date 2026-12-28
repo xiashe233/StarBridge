@@ -61,23 +61,6 @@ def info(m):
  races=sorted({int(x[1])//100 for k in ks if k.endswith('.mdl') for x in re.finditer(r'(?:/|_)c(\d{4})',k)})
  labels=['中原','高地','精灵','猫魅','鲁加','拉拉菲尔','敖龙','硌狮','维埃拉']
  return c,body,[labels[(r-1)//2]+('男' if r%2 else '女') for r in races if 1<=r<=18]
-WEAR=re.compile(r'chara/(?:equipment/e|accessory/a)(\d{4})/.*[ea]\d{4}_(met|top|glv|dwn|sho|ear|nek|wrs|rir|ril)[_.]')
-ITEMS=collections.defaultdict(list)
-for _,_slot,_set,_,_mat,_item in swap.GEAR:ITEMS[_slot,int(_set[1:])].append((_mat,_item))
-def wear(m):
- # What to put on to see this mod: [slot, model number, best matching items].
- # Models that cover the most slots come first, so a full outfit stays together.
- found={}
- for k in resources(m):
-  a=WEAR.match(k)
-  if not a:continue
-  mats=found.setdefault((a[2],int(a[1])),set())
-  v=re.search(r'/material/v(\d{4})/|/texture/v(\d{2})_',k)
-  if v:mats.add(int(v[1] or v[2]))
- size=collections.Counter(n for _,n in found)
- rows=sorted(found.items(),key=lambda x:(-size[x[0][1]],x[0][1],list(SLOT_ORDER).index(x[0][0])))
- return [[slot,n,[i for mat,i in ITEMS.get((slot,n),()) if mat in mats][:8]] for (slot,n),mats in rows[:60]]
-SLOT_ORDER=('met','top','glv','dwn','sho','ear','nek','wrs','rir','ril')
 def thumbnail(p):
  with Image.open(p) as im:
   if im.width*im.height>32000000:raise ValueError('图片过大')
@@ -91,6 +74,9 @@ def cover(root,m):
    p=root/safe(name)
    if p.is_file() and p.resolve().is_relative_to(root.resolve()):return p
   except Exception:continue
+def website(m):
+ url=str(m.get('Website') or '').strip()
+ return url if len(url)<500 and re.fullmatch(r'https?://[^\s"<>\\^`{|}]+',url,re.I) else ''
 def health(mods,report,stop):
  bypath=collections.defaultdict(set);errors=[];rev=[];seen={};dup=[];size=0
  for i,(k,(md,m)) in enumerate(mods.items()):
@@ -102,6 +88,13 @@ def health(mods,report,stop):
     p=base/safe(rel)
     if not p.is_file() or not p.resolve().is_relative_to(base.resolve()):raise ValueError()
     n=p.stat().st_size
+    if not n:raise ValueError()
+    if p.suffix.lower()=='.mtrl':
+     with p.open('rb') as f:
+      header=f.read(65536)
+      # Pre-Dawntrail character materials have a 16-row colour table.
+      if len(header)>=16 and int.from_bytes(header[6:8],'little') in (512,544) and any(shader in header.lower() for shader in (b'character.shpk',b'characterglass.shpk')):
+       rev.append([k,rel])
     if p.suffix.lower()=='.mdl':
      with p.open('rb') as f:
       if f.read(1)==b'\x05':rev.append([k,rel])
@@ -170,7 +163,7 @@ def fetch(url,folder,stop,report):
   if u.scheme!='https' or not u.hostname or u.username or u.password or u.port not in (None,443) or any(not ipaddress.ip_address(i[4][0]).is_global for i in socket.getaddrinfo(u.hostname,443)):raise ValueError('请使用公开 HTTPS 文件直链')
  validate(url)
  with urllib.request.build_opener(Redirect()).open(url,timeout=35) as r:
-  name=hub.shortfile(r.headers.get_filename() or urllib.parse.unquote(urllib.parse.urlsplit(r.url).path.rsplit('/',1)[-1]))
+  name=hub.short(r.headers.get_filename() or urllib.parse.unquote(urllib.parse.urlsplit(r.url).path.rsplit('/',1)[-1]))
   if not name.lower().endswith(('.pmp','.ttmp2','.zip')):raise ValueError('未识别为模组文件直链。登录或购买页面请用浏览器。')
   dest=folder/name
   if dest.exists():raise ValueError('文件已存在')

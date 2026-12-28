@@ -1,6 +1,5 @@
 using System.Linq;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Dalamud.Game.Command;
 using Dalamud.Bindings.ImGui;
 using System;
@@ -10,7 +9,7 @@ using System.Collections.Generic;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 namespace StarBridge;
 public sealed partial class Plugin : IDalamudPlugin {
  readonly IDalamudPluginInterface pi;
@@ -22,7 +21,9 @@ public sealed partial class Plugin : IDalamudPlugin {
  string report="等待连接 Penumbra";
  string scannedRoot="";
  readonly HashSet<string> checkedIds=new(StringComparer.OrdinalIgnoreCase);
+ readonly Dictionary<string,int> registerTries=new();
  void Discover(string root,bool manual){
+  if(manual)registerTries.Clear();
   if(scannedRoot!=root||manual){checkedIds.Clear();scannedRoot=root;}
   nextScan=Environment.TickCount64+15000;
   var before=pi.GetIpcSubscriber<Dictionary<string,string>>("Penumbra.GetModList").InvokeFunc();
@@ -38,11 +39,16 @@ public sealed partial class Plugin : IDalamudPlugin {
     if(!marker.Exists||marker.Length!=32||(marker.Attributes&FileAttributes.ReparsePoint)!=0)continue;
     var id=File.ReadAllText(marker.FullName);
     var meta=new FileInfo(Path.Combine(d,"meta.json"));
-    if(!Guid.TryParseExact(id,"N",out _)||!meta.Exists||(meta.Attributes&FileAttributes.ReparsePoint)!=0||checkedIds.Contains(id))continue;
+    if(!Guid.TryParseExact(id,"N",out _)||!meta.Exists||(meta.Attributes&FileAttributes.ReparsePoint)!=0||checkedIds.Contains(id)||registerTries.GetValueOrDefault(id)>1)continue;
     var code=pi.GetIpcSubscriber<string,int>("Penumbra.AddMod.V5").InvokeFunc(folder);
     var after=pi.GetIpcSubscriber<Dictionary<string,string>>("Penumbra.GetModList").InvokeFunc();
     if(after.ContainsKey(folder)){added++;checkedIds.Add(id);ExternalArrival(folder,after[folder]);}
-    else{errors++;detail=folder+"  返回码 "+code;}
+    else{
+     errors++;detail=folder;
+     // Penumbra reports success even when it cannot read the mod. Repeating the call every
+     // few seconds would only repeat its error notice, so stop after two tries.
+     registerTries[id]=registerTries.GetValueOrDefault(id)+1;
+    }
     if(added+errors>=8){nextScan=Environment.TickCount64+3000;break;}
    }catch(Exception ex){errors++;detail=ex.Message;log.Error(ex,"星匣添加 "+folder);}
   }
@@ -52,19 +58,18 @@ public sealed partial class Plugin : IDalamudPlugin {
   if(added>0)Notice(report,false);
   else if(search=="Star_"&&opened)message=report;
  }
- public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IClientState clientState,IObjectTable objects,IDataManager gameData)
-  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {dropManager=drop;readback=captureService;LoadType();LoadFitting(clientState,objects,gameData);}
+ public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IPlayerState playerState,IClientState clientState,IUnlockState unlockState,ICondition condition,IDataManager gameData)
+  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {this.gameData=gameData;player=playerState;client13=clientState;unlocks13=unlockState;condition13=condition;dropManager=drop;readback=captureService;LoadType();}
  private Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,string configRoot) {
   dir=configRoot;
   this.pi=pi;fw=framework;this.log=log;Directory.CreateDirectory(dir);
-  this.textures=textures;this.toast=toast;Start();this.commands=commands;commands.AddHandler("/star",new CommandInfo(Open){HelpMessage="星匣模组管家 · /star sync 同步 · /star help 教程"});pi.UiBuilder.Draw+=Draw;pi.UiBuilder.OpenMainUi+=Show;pi.UiBuilder.OpenConfigUi+=Settings;fw.Update+=Tick;
+  this.textures=textures;this.toast=toast;Start();this.commands=commands;commands.AddHandler("/star",new CommandInfo(Open){HelpMessage="星匣模组管家 · /star quick 快捷衣柜 · /star sync 同步 · /star help 教程"});pi.UiBuilder.Draw+=Draw;pi.UiBuilder.OpenMainUi+=Show;pi.UiBuilder.OpenConfigUi+=Settings;fw.Update+=Tick;
  }
- public void Dispose() {Stop();pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Show;pi.UiBuilder.OpenConfigUi-=Settings; commands.RemoveHandler("/star");fw.Update-=Tick;try{File.Delete(Path.Combine(dir,"online"));}catch{}}
+ public void Dispose() {EndPhoto();RestoreGameUi();CloseRoom13();EndFittingOnUnload();Stop();pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Show;pi.UiBuilder.OpenConfigUi-=Settings; commands.RemoveHandler("/star");fw.Update-=Tick;try{File.Delete(Path.Combine(dir,"online"));}catch{}}
  void Tick(IFramework _){
-  try{Pump();}catch(Exception ex){message=ex.Message;}
+  try{UiTick();SettingsTick();FittingTick();Pump();Tick13();}catch(Exception ex){message=ex.Message;Fault(ex.Message);}
   if(Environment.TickCount64<next)return;
   next=Environment.TickCount64+2200;
-  glamourer=Fitting.Connected(pi);
   try{
    var root=pi.GetIpcSubscriber<string>("Penumbra.GetModDirectory").InvokeFunc();
    if(string.IsNullOrEmpty(root)||!Directory.Exists(root)){Connected(false);return;}
@@ -121,11 +126,12 @@ public sealed partial class Plugin : IDalamudPlugin {
  
  void Open(string _,string args){
   if(shot!=null){EndPhoto();if(string.IsNullOrWhiteSpace(args))return;}
+  if(args.Trim().Equals("quick",StringComparison.OrdinalIgnoreCase)){OpenQuick();return;}
   if(folded){folded=false;opened=true;if(string.IsNullOrWhiteSpace(args))return;}
   if(args.Trim().Equals("help",StringComparison.OrdinalIgnoreCase)){opened=true;Navigate("新手教程");return;}
   if(args.Trim().Equals("sync",StringComparison.OrdinalIgnoreCase)){
    opened=true;Navigate("我的衣柜");filter="全部";search="Star_";page=0;refresh=0;next=0;nextScan=0;
-   checkedIds.Clear();report="等待连接 Penumbra";return;
+   checkedIds.Clear();registerTries.Clear();report="等待连接 Penumbra";return;
   }
   if(!string.IsNullOrWhiteSpace(args)){opened=true;Navigate("我的衣柜");search=args.Trim();filter="全部";}else opened=!opened;
   refresh=0;page=0;
@@ -146,47 +152,16 @@ public sealed partial class Plugin : IDalamudPlugin {
  void Toggle(string f,bool b){
   if(current==Guid.Empty)throw new Exception("请先在 Penumbra 选择当前编辑合集");
   int n=pi.GetIpcSubscriber<Guid,string,string,bool,int>("Penumbra.TrySetMod.V5").InvokeFunc(current,f,"",b);
-  if(n!=0&&n!=1)throw new Exception("启用状态写入失败 "+n);checkedStates.Remove(f);
+  if(n!=0&&n!=1)throw new Exception("启用状态写入失败 "+n);checkedStates.Remove(f);InvalidateOrder();if(cfg.AutoRedraw)Redraw(false,true);
  }
  record Item(string folder,Dictionary<string,List<string>> settings);
  record Batch(string root,string op,List<Item> items);
  record Preset(string Name,List<Item> Items);
  List<Preset> outfits=new();
- // Penumbra addresses groups and options by name. Follow the labels that StarCore changed.
- internal static Dictionary<string,List<string>> Renamed(Dictionary<string,List<string>> settings,JsonArray groups){
-  var result=new Dictionary<string,List<string>>();
-  foreach(var kv in settings){
-   var g=groups.FirstOrDefault(x=>string.Equals(Str(x,"old"),kv.Key,StringComparison.OrdinalIgnoreCase));
-   result[g==null?kv.Key:Str(g,"new",kv.Key)]=kv.Value.Select(o=>Str(g?["options"],o,o)).ToList();
-  }
-  return result;
- }
- void RenameLooks(JsonObject renames){
-  if(renames==null||renames.Count==0)return;
-  foreach(var items in cfg.Looks.Values)for(int i=0;i<items.Count;i++)
-   if(renames[items[i].folder] is JsonArray groups)items[i]=items[i] with{settings=Renamed(items[i].settings,groups)};
-  Save();
- }
- internal static string MissingOption(Dictionary<string,List<string>> wanted,IReadOnlyDictionary<string,(string[],int)> available){
-  foreach(var kv in wanted){
-   var names=available?.Where(x=>x.Key.Equals(kv.Key,StringComparison.OrdinalIgnoreCase)).Select(x=>x.Value.Item1).FirstOrDefault();
-   if(names==null)return kv.Key;
-   foreach(var o in kv.Value)if(!names.Contains(o))return kv.Key+" / "+o;
-  }
-  return null;
- }
+ Dictionary<Guid,HashSet<string>> previous=new();
  string Apply(List<Item> items,bool outfit){
   if(items.Count>250||items.Any(i=>!list.ContainsKey(i.folder)))throw new Exception("模组列表有变化，请刷新。");
-  if(current==Guid.Empty)throw new Exception("请先在 Penumbra 选择当前编辑合集");
-  // Check every option before the first change, so a stale outfit is never half applied.
-  foreach(var it in items.Where(i=>i.settings.Count>0)){
-   var gone=MissingOption(it.settings,pi.GetIpcSubscriber<string,string,IReadOnlyDictionary<string,(string[],int)>>("Penumbra.GetAvailableModSettings.V5").InvokeFunc(it.folder,""));
-   if(gone!=null)throw new Exception("「"+list[it.folder]+"」的选项已改名或移除："+gone+"。未做任何更改，请重新保存这套搭配。");
-  }
   var active=items.Select(i=>i.folder).ToHashSet();
-  cfg.Worn.TryGetValue(current,out var last);
-  // Remember both sets until the switch is complete, in case it stops midway.
-  if(outfit){cfg.Worn[current]=last==null?active:last.Union(active).ToHashSet();Save();}
   foreach(var it in items){
    Toggle(it.folder,true);
    foreach(var opt in it.settings){
@@ -195,8 +170,8 @@ public sealed partial class Plugin : IDalamudPlugin {
    }
   }
   if(outfit){
-   if(last!=null)foreach(var f in last.Except(active))if(list.ContainsKey(f))Toggle(f,false);
-   cfg.Worn[current]=active;Save();
+   if(previous.TryGetValue(current,out var last))foreach(var f in last.Except(active))if(list.ContainsKey(f))Toggle(f,false);
+   previous[current]=active;
   }
   return "已应用至 "+currentName;
  }

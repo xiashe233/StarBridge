@@ -47,6 +47,35 @@ def checked(source):
   seen.add(k)
   check(e.size>=0 and total<=LIMIT and len(seen)<=60000,'总大小超过 3 GB 或文件数超过 6 万')
   yield e
+def kind(p):
+ # The extension only says what the author meant. Penumbra goes by content, so do the same:
+ # a .pmp may really be 7z or RAR.
+ with p.open('rb') as f:head=f.read(8)
+ if head[:4] in (b'PK\x03\x04',b'PK\x05\x06'):return '.zip'
+ if head[:6]==b'7z\xbc\xaf\x27\x1c':return '.7z'
+ if head[:6]==b'Rar!\x1a\x07':return '.rar'
+ return ''
+def normal(p,tmp,pwd='',report=None):
+ """Return a real ZIP for a mod package, repacking 7z/RAR content into tmp."""
+ if p.suffix.lower() not in PACKS or zipfile.is_zipfile(p):return p
+ fmt=kind(p)
+ if fmt not in ('.7z','.rar'):
+  with p.open('rb') as f:head=f.read(256).lstrip().lower()
+  if fmt=='.zip':raise Unsupported('文件不完整，可能没下载完。请重新下载。')
+  if head.startswith((b'<!doc',b'<html')):raise Unsupported('下载到的是网页，不是模组包。请回到网站重新下载。')
+  raise Unsupported('认不出这个文件的格式，可能已损坏。请重新下载。')
+ out=tmp/(uuid.uuid4().hex+p.suffix.lower());done=0
+ try:
+  with zipfile.ZipFile(out,'x') as dest:
+   for it in checked(win_parts(p,pwd)):
+    if it.encrypted and not pwd:raise Locked('模组包有密码，请输入密码。')
+    # A fixed date keeps the result identical every time, so its digest still identifies the package.
+    with dest.open(zipfile.ZipInfo(it.name,(1980,1,1,0,0,0)),'w',force_zip64=True) as w:it.dump(w)
+    done+=it.size;check(done<=LIMIT,'展开后超过 3 GB')
+    if report:report(f'读取 {fmt[1:]} 格式的模组包   {done/1024**2:.0f} MB')
+ except BaseException:
+  out.unlink(missing_ok=True);raise
+ return out
 def zip_parts(p,password):
  with zipfile.ZipFile(p) as z:
   if password:z.setpassword(password.encode('utf8'))
@@ -75,7 +104,7 @@ def win_parts(p,password):
   new=fn('read_new',V)
   # Stored RAR/7z members may themselves end in ZIP signatures. Letting
   # libarchive auto-detect ZIP here can skip directly to an inner PMP.
-  formats={'.rar':('rar','rar5'),'.7z':('7zip',),'.zip':('zip',)}[p.suffix.lower()]
+  formats={'.rar':('rar','rar5'),'.7z':('7zip',),'.zip':('zip',)}[kind(p) or p.suffix.lower()]
   support=[fn('read_support_format_'+name,I,V) for name in formats]
   openfile=fn('read_open_filename_w',I,V,W,S);next_item=fn('read_next_header',I,V,c.POINTER(V))
   name=fn('entry_pathname_w',W,V);size=fn('entry_size',L,V);typ=fn('entry_filetype',c.c_uint,V)
@@ -111,7 +140,7 @@ def win_parts(p,password):
      yield buffer.raw[:n]
    label=name(entry)
    check(bool(label),'文件名无法读取，请手动检查压缩包')
-   if p.suffix.lower()=='.zip':label=hub.winname(label,'cp1252')
+   if (kind(p) or p.suffix.lower())=='.zip':label=hub.winname(label,'cp1252')
    yield Part(label,size(entry),bool(encrypted(entry)),chunks)
  finally:release(a)
 def tar_parts(p):
@@ -143,7 +172,7 @@ def tar_parts(p):
  for n in names:
   if not n.endswith('/'):yield TarPart(n,0,False,None)
 def parts(p,pwd=''):
- if p.suffix.lower()=='.zip':
+ if (kind(p) or p.suffix.lower())=='.zip':
   with zipfile.ZipFile(p) as z:
    use_win=bool(pwd) and any(x.compress_type==99 for x in z.infolist())
   source=win_parts(p,pwd) if use_win else zip_parts(p,pwd)
@@ -169,9 +198,9 @@ def describe(p):
  except Unsafe as e:k,m='unsafe',str(e)
  except Exception:k,m='unknown','无法列出此压缩包，可能已损坏或加密。可尝试输入密码或手动处理。'
  return dict(stage='probe',kind=k,review=True,entries=listing,names=names[:48],msg=m,file=str(p),tag=stamp(p))
-def leaf_password(p,pwd,tmp):
+def leaf_password(p,pwd,tmp,report=None):
  if p.suffix.lower() not in PACKS:return p
- if not zipfile.is_zipfile(p):return p
+ p=normal(p,tmp,pwd,report)
  with zipfile.ZipFile(p) as z:
   if not any(it.flag_bits&1 for it in z.infolist()):return p
   if not pwd:raise Locked('模组内部有加密文件，请输入密码。')
@@ -190,8 +219,8 @@ def extract(p,tmp,pwd,report,previews):
  def path(ext):return tmp/(uuid.uuid4().hex+ext)
  def add(label,f):
   check(len(found)<48,'最多选择 48 份候选模组')
-  if not zipfile.is_zipfile(f):return
-  f=leaf_password(f,pwd,tmp)
+  try:f=leaf_password(f,pwd,tmp,report)
+  except Unsupported:return
   with zipfile.ZipFile(f) as z:
    manifest=hub.entries(z)
    if f.suffix.lower()=='.ttmp2':
@@ -214,7 +243,7 @@ def extract(p,tmp,pwd,report,previews):
    if k.split('/')[-1]=='meta.json':meta.append(it.name[:-9])
    if k.endswith('.mpl'):direct=True
    check(len(meta)<=48,'模组目录超过 48 个')
-  if len(meta)==1 and not direct and zp.suffix.lower()=='.zip':
+  if len(meta)==1 and not direct and zipfile.is_zipfile(zp):
    with zipfile.ZipFile(zp) as z:
     if not any(x.flag_bits&1 or x.filename.lower().endswith(PACKS+BUNDLES) for x in z.infolist()):
      add(label or p.name,zp);return

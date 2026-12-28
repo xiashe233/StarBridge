@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "星匣 · 网站封面",
+  "version": "1.0.0",
+  "description": "在 XIV Mod Archive 下载模组时，把网站大图带给星匣当封面，并标出已经装过的模组。数据只在这台电脑里传。",
+  "icons": {"128": "icon.png"},
+  "minimum_chrome_version": "116",
+  "permissions": ["downloads", "storage", "contextMenus", "alarms"],
+  "host_permissions": ["https://*.xivmodarchive.com/*", "http://127.0.0.1/*"],
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [{"matches": ["https://www.xivmodarchive.com/*", "https://xivmodarchive.com/*"], "js": ["page.js"], "css": ["page.css"], "run_at": "document_idle"}]
+}

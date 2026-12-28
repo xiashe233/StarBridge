@@ -20,10 +20,6 @@ def safe(s):
  return s
 def short(s):
  return re.sub(r'[\\/:*?<>|"\x00-\x1f]','_',s).strip(' .')[:55].rstrip('. ') or 'Mod'
-def shortfile(s):
- # Keep the extension when a long file name has to be cut.
- stem,dot,ext=s.rpartition('.')
- return short(stem)+dot+short(ext) if stem and re.fullmatch('[A-Za-z0-9]{1,8}',ext) else short(s)
 def winname(s,codec='cp437'):
  # On old ZIPs Windows archivers may store Chinese names in the local
  # code page without the Unicode flag. Leave ordinary names untouched.
@@ -100,7 +96,7 @@ def unpack(src,dest):
   return m
 def convert(source,folder,upgrade,tt=TT,game=GAME):
  import _winapi
- if not (tt/'lib/xivModdingFramework.dll').exists() or not (game/'sqpack/ffxiv').is_dir():raise ValueError('请在工具设置里选择 TexTools 和游戏 game 目录')
+ if not (game/'sqpack/ffxiv').is_dir():raise ValueError('请在目录与监听中指定游戏 game 目录')
  with zipfile.ZipFile(source) as z:
   files=entries(z)
   if source.suffix.lower()=='.pmp':
@@ -117,9 +113,13 @@ def convert(source,folder,upgrade,tt=TT,game=GAME):
      raw=z.read(i).decode('utf-8-sig')
      for mm in re.finditer(r'"FullPath"\s*:\s*("(?:[^"\\]|\\.)*")',raw,re.I):safe(json.loads(mm[1]))
  run=folder/'converter';run.mkdir()
- for n in ['lib','converters','Resources','x64','runtimes','zh','en']:
-  if (tt/n).is_dir():shutil.copytree(tt/n,run/n)
- shutil.copyfile(tt/'ConsoleTools.exe.config',run/'StarConvert.exe.config')
+ import converter11
+ if converter11.cache().is_file() or not (tt/'lib/xivModdingFramework.dll').exists():
+  converter11.prepare(run)
+ else:
+  for n in ['lib','converters','Resources','x64','runtimes','zh','en']:
+   if (tt/n).is_dir():shutil.copytree(tt/n,run/n)
+  shutil.copyfile(tt/'ConsoleTools.exe.config',run/'StarConvert.exe.config')
  shutil.copyfile(RES/'StarConvert.exe',run/'StarConvert.exe')
  fake=run/'game';fake.mkdir()
  if (game/'ffxivgame.ver').exists():shutil.copyfile(game/'ffxivgame.ver',fake/'ffxivgame.ver')
@@ -149,7 +149,9 @@ def openpack(src,tmp):
    finally:
     if p.poll() is None:p.kill()
   return out
- if src.suffix.lower()!='.zip':return src
+ if src.suffix.lower()!='.zip':
+  import bundle31
+  return bundle31.normal(src,tmp)
  with zipfile.ZipFile(src) as z:
   files=entries(z)
   if any(k.split('/')[-1]=='meta.json' for k in files):return src
@@ -175,12 +177,15 @@ def notify(root,dest,token,enable):
  except OSError:pass
  return '未收到卫月回执，请重扫并检查合集'
 def installed(root,m,original=False):
+ fallback=None
  for p in root.glob('*/meta.json'):
   try:
    if linked(p.parent) or linked(p):continue
    x=read(p.read_bytes())
-   if x.get('Identifier')==m['Identifier'] or (original and (x.get('Name','').casefold(),x.get('Author') or '')==(m['Name'].casefold(),m.get('Author') or '')):return p.parent.name
+   if x.get('Identifier')==m['Identifier']:return p.parent.name
+   if original and (x.get('Name','').casefold(),x.get('Author') or '')==(m['Name'].casefold(),m.get('Author') or ''):fallback=p.parent.name
   except Exception:continue
+ return fallback
 def build(root,source,job,opts,stop,report):
  root=Path(root).resolve();source=Path(source).resolve()
  if job!='upgrade' and (not root.is_dir() or root==root.parent or (root/'sqpack').exists() or (root/'meta.json').exists() or root.is_relative_to(opts.get('game',GAME).resolve())):raise ValueError('请核对 Penumbra 根目录')
@@ -201,37 +206,54 @@ def build(root,source,job,opts,stop,report):
    pack=openpack(source,tmp)
    with pack.open('rb') as r:key=hashlib.file_digest(r,'sha256').hexdigest()
    if job=='upgrade' or pack.suffix.lower() in ('.ttmp2','.ttmp'):
-    report('正在调用本机 TexTools，转换独立副本…')
+    report('正在调用转换组件，转换独立副本…')
     pack=convert(pack,tmp,job=='upgrade',opts.get('tt',TT),opts.get('game',GAME))
    m=unpack(pack,stage)
    if job=='upgrade':
     target=source.with_name(short(source.stem)+' - DT-'+key[:6]+'.pmp')
     if target.exists():raise ValueError('同名升级副本已存在，未覆盖')
     engine.guard(stop)
-    with target.open('xb') as w,pack.open('rb') as r:shutil.copyfileobj(r,w,1024*1024)
+    with tempfile.TemporaryDirectory(dir=source.parent) as temp:
+     copy=Path(temp)/'upgrade.pmp'
+     shutil.copyfile(pack,copy)
+     copy.rename(target)
     return '已升级并另存 '+str(target)
   stats=opts.get('stats',{})
   stats['name']=m['Name']
   folder='Star_'+key[:12]+'_'+short(m['Name'])
   dest=root/folder
+  for left in root.glob('Star_'+key[:12]+'_*'):
+   # Without meta.json this is only the remains of an install that another program emptied.
+   # Set it aside, never delete it, so the same package can be installed again.
+   if left.is_dir() and not linked(left) and (left/'.star-install').is_file() and not (left/'meta.json').exists():
+    aside=library.DATA/'残缺模组';aside.mkdir(exist_ok=True)
+    shutil.move(left,aside/(left.name+'-'+uuid.uuid4().hex[:6]))
   if dest.exists() or next(root.glob('Star_'+key[:12]+'_*'),None):raise Duplicate('同一包或转换副本已存在，未重复安装')
   old=installed(root,m,job!='move')
-  if old and not opts.get('preflight'):raise Duplicate('已有同名同作者或同标识模组，未覆盖 '+old)
+  if old and job=='install' and opts.get('manage'):
+   import manager12 as mgr
+   if mgr.same_pack(root/old,key):raise Duplicate('同一包已经更新过，已跳过')
+   found=mgr.candidate(root,old,m,key)
+   request=opts.get('decision') or {}
+   if request.get('item')!=found:
+    if request:raise ValueError('候选或原包已经变化，请重新导入')
+    stats['match']=found
+    raise Duplicate('检测到同款模组，等待选择')
+   if request.get('action')=='update':
+    return mgr.update(root,stage,found,opts,report)
+   if request.get('action')=='copy':
+    m['Identifier']=ident();m['Name']+=' · 独立版 '+str(m.get('Version') or key[:5])
+    atom(stage/'meta.json',encode(m));old=None
+   else:raise ValueError('请先选择处理方式')
+  elif opts.get('decision'):raise ValueError('原模组已变化，请重新导入')
+  if old:raise Duplicate('已有同名同作者或同标识模组，未覆盖 '+old)
   engine.guard(stop)
-  if opts.get('preflight'):
-   # The caller asks the user about an existing mod with the same name.
-   opts['preflight'](m,stage,old)
-   if old:
-    m['Identifier']=ident();atom(stage/'meta.json',encode(m))
+  if opts.get('preflight'):opts['preflight'](m,stage)
   if job not in ('move','hair') and any(opts['flags']):
    model=engine.Engine();md=library.load(stage/'meta.json');flags=opts['flags']
    selected=md.select(flags)
    stats['candidates']=len(selected)
-   try:vals=model.translate(selected.values(),opts.get('cfg'),stop,lambda a,b:report(f'安装前汉化   {a} / {b}')) if selected else {}
-   except engine.Cancelled:raise
-   except Exception as ex:
-    # A failing translator must not cost the user the mod itself.
-    vals={};stats['trouble']=str(ex) or type(ex).__name__
+   vals=model.translate(selected.values(),opts.get('cfg'),stop,lambda a,b:report(f'安装前汉化   {a} / {b}')) if selected else {}
    upd=library.changes(md,flags,vals)
    if upd:
     raw=md.p.read_bytes();new=library.render(raw,upd);atom(md.p,new)
