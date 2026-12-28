@@ -65,7 +65,7 @@ public sealed partial class Plugin : IDalamudPlugin {
   this.pi=pi;fw=framework;this.log=log;Directory.CreateDirectory(dir);
   this.textures=textures;this.toast=toast;Start();this.commands=commands;commands.AddHandler("/star",new CommandInfo(Open){HelpMessage="星匣模组管家 · /star quick 快捷衣柜 · /star sync 同步 · /star help 教程"});pi.UiBuilder.Draw+=Draw;pi.UiBuilder.OpenMainUi+=Show;pi.UiBuilder.OpenConfigUi+=Settings;fw.Update+=Tick;
  }
- public void Dispose() {EndPhoto();RestoreGameUi();CloseRoom13();EndFittingOnUnload();Stop();pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Show;pi.UiBuilder.OpenConfigUi-=Settings; commands.RemoveHandler("/star");fw.Update-=Tick;try{File.Delete(Path.Combine(dir,"online"));}catch{}}
+ public void Dispose() {EndPhoto();RestoreGameUi();Stop();pi.UiBuilder.Draw-=Draw;pi.UiBuilder.OpenMainUi-=Show;pi.UiBuilder.OpenConfigUi-=Settings; commands.RemoveHandler("/star");fw.Update-=Tick;try{File.Delete(Path.Combine(dir,"online"));}catch{}}
  void Tick(IFramework _){
   try{UiTick();SettingsTick();FittingTick();Pump();Tick13();}catch(Exception ex){message=ex.Message;Fault(ex.Message);}
   if(Environment.TickCount64<next)return;

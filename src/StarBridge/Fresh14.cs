@@ -15,8 +15,6 @@ public sealed partial class Plugin {
  // ---- delete, like Penumbra ----
  void DeleteMod(string k){
   EnsureConnection();
-  if(fitting?.Mod==k)throw new Exception("正在试穿这个模组，请先恢复或保留");
-  if(room!=null)throw new Exception("请先退出试衣间");
   string name=list.GetValueOrDefault(k,k),root=path,back=lastPage is "我的收藏"?lastPage:"我的衣柜";
   Ask("永久删除「"+name.Replace('？','?')+"」？会从 Penumbra 移除，硬盘上的文件也一起删掉，不可撤销，星匣不留备份。"+Related13(k),()=>{
    EnsureConnection();if(root!=path||Busy)throw new Exception("状态已变化，请重试");

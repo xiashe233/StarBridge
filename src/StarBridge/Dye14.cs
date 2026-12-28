@@ -4,7 +4,7 @@ using System.Numerics;
 using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
 namespace StarBridge;
-// Dyes inside the fitting window. Every change goes through the same record that puts the outfit back.
+// Dyes inside the fitting window. Each one is a step that can be undone.
 public sealed partial class Plugin {
  sealed record Dye(byte Id,string Name,Vector4 Color,int Shade,int Order);
  Dye[] dyes;
@@ -20,15 +20,11 @@ public sealed partial class Plugin {
    .OrderBy(s=>s.Shade).ThenBy(s=>s.Order).ToArray();
  }
  void SetDyes(byte slot,byte first,byte second){
-  var trial=fitting;if(trial==null)return;
-  if(player.ContentId!=trial.Character)throw new Exception("角色已切换，请重新试穿");
+  SameActor();
   var now=ReadEquipment();if(!now.TryGetValue(slot,out var cur))throw new Exception("没读到这个部位的装备");
-  var next=cur with{First=first,Second=second};if(next==cur)return;
-  var origin=trial.Changes.TryGetValue(slot,out var last)&&last.after==cur?last.before:cur;
-  Wear(next);
-  // Keep what Glamourer really stored, otherwise the restore would take it for a manual change.
-  if(ReadEquipment().TryGetValue(slot,out var real)&&real.Id==next.Id)next=real;
-  trial.Changes[slot]=(origin,next);
+  var moved=WearAll(new[]{cur with{First=first,Second=second}},now);
+  if(moved.Count==0)return;
+  Record("",moved);var next=moved[0].to;
   dyeGear=now;dyeGear[slot]=next;dyeNext=Environment.TickCount64+600;
  }
  bool Swatch(string id,Vector2 p,float side,byte dye,bool chosen,out bool over){
@@ -46,8 +42,9 @@ public sealed partial class Plugin {
    try{dyeGear=ReadEquipment();}catch{dyeGear=null;}
   }
   Fade(P()+Pt(0,2*u),W(),edge);Gap(5*u);
+  if(fit==null)return;
   if(dyeGear==null){Hint("暂时读不到染色");return;}
-  var slots=dyeGear.Keys.Where(s=>dyeAll||fitting.Changes.ContainsKey(s)).OrderBy(s=>s).ToArray();
+  var slots=dyeGear.Keys.Where(s=>dyeAll||fit.After.Count==0||fit.After.ContainsKey(s)).OrderBy(s=>s).ToArray();
   bool open=false;float side=27*u;
   foreach(var slot in slots){
    var piece=dyeGear[slot];var p=P();float w=W();

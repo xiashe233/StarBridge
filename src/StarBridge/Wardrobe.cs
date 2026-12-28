@@ -109,7 +109,6 @@ public sealed partial class Plugin {
    if(B("全选结果 ("+Math.Min(keys.Count,250)+")")){selection.UnionWith(keys.Take(250));if(keys.Count>250)message="每批最多 250 件，已勾选前 250 件";}
    Same();if(B("清空"))selection.Clear();
    Same();if(Primary("汉化所选 ("+selection.Count+")")){trSearch="";Navigate("批量汉化");return;}
-   Same();if(B("存为搭配")){Navigate("搭配方案");return;}
    if(w>670*u){Same();if(B("导出")){if(selection.Count==1){Navigate("导出与拆分");return;}message="一次导出一件，请只勾选一个模组";}}
   }
   if(keys.Count==0){
@@ -165,7 +164,7 @@ public sealed partial class Plugin {
   else ImageBox(Str(c,"pic"),p+Pt((batch?51:10)*u,8*u),Pt(88*u,s.Y-16*u),7*u);
   var star=grid?Pt(s.X-26*u,26*u):Pt(s.X-128*u,s.Y/2);
   var quick=grid?Pt(26*u,26*u):Pt(s.X-168*u,s.Y/2);
-  bool showQuick=!batch&&hover&&fitting==null&&Arr(c,"models").Count>0;
+  bool showQuick=!batch&&hover&&Arr(c,"models").Count>0;
   bool inQuick=showQuick&&Vector2.Distance(mouse,quick)<20*u,inStar=!batch&&hover&&Vector2.Distance(mouse,star)<20*u;
   if(batch)DrawCheck(p+Pt(14*u,grid?14*u:s.Y/2-11*u),mark);
   else if(hover||fav)RoundButton(p+star,"Star",inStar,fav);
@@ -180,7 +179,7 @@ public sealed partial class Plugin {
   if(on.HasValue)ToggleDraw(p+toggle,on.Value);else Icon("CircleAlert",p+toggle+Pt(9*u,0),20*u,muted);
   if(mark&&batch)Border(p,s,teal,r,2*u);else if(hover)Border(p,s,rim,r,1.5f*u);
   bool inToggle=!batch&&mouse.X>=toggle.X-8*u&&Math.Abs(mouse.Y-toggle.Y-10*u)<16*u;
-  if(hover)ImGui.SetTooltip(inQuick?"快速试穿 · 每个部位取首个候选":inStar?fav?"取消收藏":"收藏":inToggle?on.HasValue?on.Value?"已启用，点击停用":"未启用，点击启用":"请检查 Penumbra 合集":name+"\n"+(batch?"点击勾选":"点击查看详情，右键加标签"));
+  if(hover)ImGui.SetTooltip(inQuick?"直接穿上":inStar?fav?"取消收藏":"收藏":inToggle?on.HasValue?on.Value?"已启用，点击停用":"未启用，点击启用":"请检查 Penumbra 合集":name+"\n"+(batch?"点击勾选":"点击查看详情，右键加标签"));
   if(!clicked)return false;
   if(batch)Mark(k);
   else if(inQuick){RequestFit(k);return true;}
