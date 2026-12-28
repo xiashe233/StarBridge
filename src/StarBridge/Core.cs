@@ -402,7 +402,7 @@ public sealed partial class Plugin {
   if(ClashTick())return;
   if(opened&&pendingWords){pendingWords=false;Run("word");return;}
   if(!connected)return;
-  if(cardsDirty&&(quickOpen || opened&&section is "首页" or "安装记录" or "试衣间" or "穿搭日历" or "搭配方案" or "我的精选" or "当前穿搭" or "我的标签" or "我的衣柜" or "我的收藏" or "批量汉化")){
+  if(cardsDirty&&(quickOpen || opened&&section is "首页" or "安装记录" or "试衣间" or "穿搭日历" or "搭配方案" or "我的精选" or "当前穿搭" or "身上模组" or "我的标签" or "我的衣柜" or "我的收藏" or "批量汉化")){
    cardsDirty=false;Run("library");
   }
  }

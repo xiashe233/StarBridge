@@ -21,6 +21,7 @@ public sealed partial class Plugin{
  // One menu entry can hold several related pages. They appear as tabs beside the title.
  static readonly (string host,(string tab,string page)[] pages)[] Hubs={
   ("我的衣柜",new[]{("衣柜","我的衣柜"),("试衣间","试衣间")}),
+  ("当前穿搭",new[]{("装备","当前穿搭"),("用了哪些模组","身上模组")}),
   ("搭配方案",new[]{("我的搭配","搭配方案"),("穿搭日历","穿搭日历")}),
   ("词库与记忆",new[]{("个人词库","个人词库"),("翻译记忆","翻译记忆")}),
   ("翻译接口",new[]{("接口","翻译接口"),("用量与预估","用量与预估")}),
@@ -316,7 +317,7 @@ public sealed partial class Plugin{
      if(asking.Count>0&&coverLater){
       if(Primary("浏览器传来 "+asking.Count+" 张封面    ·    看图确认"))coverLater=false;
      }
-     ImGui.BeginDisabled(Busy&&section is not ("试衣间" or "搭配方案" or "我的精选" or "穿搭日历")||confirm!=null||newsOpen);
+     ImGui.BeginDisabled(Busy&&section is not ("当前穿搭" or "试衣间" or "搭配方案" or "我的精选" or "穿搭日历")||confirm!=null||newsOpen);
      try{Content();}finally{ImGui.EndDisabled();}
     }catch(Exception e){Fail(e.Message);Wrap(e.Message);}
     
@@ -530,7 +531,8 @@ public sealed partial class Plugin{
    case "用量与预估":Wrap(wordText);Div();Selected();Price13();if(Primary("估算所选模组用量"))Run("cost");Wrap(message);break;
    case "更换装备":case "更换舞蹈":case "更换发型":Workshop();break;
    case "我的标签":Suggestions13();TagManager();break;
-   case "当前穿搭":OutfitPage();break;
+   case "当前穿搭":WornPage();break;
+   case "身上模组":OutfitPage();break;
    case "试穿与重绘":QuickSettings();Div();FitSettings();break;
    case "修复记录":RepairLog();break;
    case "备份管理":BackupPanel();break;
