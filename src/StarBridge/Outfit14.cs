@@ -208,6 +208,7 @@ public sealed partial class Plugin {
   }
   Hint("星星只收藏这一件，收进「我的精选」随意搭配。");
   if(Check("收藏时连染色一起记住",ref cfg.PickDye))Save();
+  Same();if(Check("收藏时自动拍照",ref cfg.PickShot))SetAutoShot(cfg.PickShot);
   if(wear.Count>8&&FindBox("wearQuery",ref wearSearch,"按装备名、部位或编号搜索",W()))wearPage=0;
   var rows=Folded(groups.SelectMany(g=>g),row=>Str(row,"look")==""?"":Str(row,"slot")+":"+Str(row,"look"),Trying,wearSearch==""?null:row=>
     Str(row,"name").Contains(wearSearch,StringComparison.OrdinalIgnoreCase)||

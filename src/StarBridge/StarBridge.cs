@@ -58,8 +58,8 @@ public sealed partial class Plugin : IDalamudPlugin {
   if(added>0)Notice(report,false);
   else if(search=="Star_"&&opened)message=report;
  }
- public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IPlayerState playerState,IClientState clientState,IUnlockState unlockState,ICondition condition,IDataManager gameData)
-  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {this.gameData=gameData;player=playerState;client13=clientState;unlocks13=unlockState;condition13=condition;dropManager=drop;readback=captureService;LoadType();}
+ public Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,Dalamud.Interface.DragDrop.IDragDropManager drop,ITextureReadbackProvider captureService,IPlayerState playerState,IClientState clientState,IUnlockState unlockState,ICondition condition,IDataManager gameData,IGameGui gameGui)
+  : this(pi,framework,log,commands,textures,toast,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"XaesStarBridge")) {this.gameData=gameData;this.gameGui=gameGui;player=playerState;client13=clientState;unlocks13=unlockState;condition13=condition;dropManager=drop;readback=captureService;LoadType();}
  private Plugin(IDalamudPluginInterface pi,IFramework framework,IPluginLog log,ICommandManager commands,ITextureProvider textures,IToastGui toast,string configRoot) {
   dir=configRoot;
   this.pi=pi;fw=framework;this.log=log;Directory.CreateDirectory(dir);

@@ -16,6 +16,9 @@ public sealed partial class Plugin {
  ITextureReadbackProvider readback;
  sealed class Shot {
   public string Root,Key,Title,Error="",Look="",Pick="";
+  // The part to keep in the frame, until the frame is moved by hand.
+  public byte Slot;
+  public bool Auto,Aimed;
   public long Due;
   public CancellationTokenSource Stopper=new();
   public Task<IDalamudTextureWrap> Request;
@@ -47,7 +50,7 @@ public sealed partial class Plugin {
  void EndPhoto(){
   var s=shot;shot=null;
   if(s==null)return;
-  cfg.ShotBox=new[]{s.From.X,s.From.Y,s.To.X,s.To.Y};Save();
+  if(s.Pick==""){cfg.ShotBox=new[]{s.From.X,s.From.Y,s.To.X,s.To.Y};Save();}
   s.Stopper.Cancel();s.Stopper.Dispose();
   s.Frame?.Dispose();
   if(s.Request!=null)_=s.Request.ContinueWith(t=>{
@@ -146,6 +149,7 @@ public sealed partial class Plugin {
    else{EndPhoto();return;}
   }
   if(s.Due>0&&Environment.TickCount64>=Math.Max(s.Due,uiSettled))Shutter(s,vp.ID);
+  if(s.Request==null)FollowPart(s,vp.Pos,vp.Size);
   ShotFrame(s,vp.Pos,vp.Size,waiting);
   ShotBar(s,vp.Pos,vp.Size,waiting);
  }
@@ -170,7 +174,8 @@ public sealed partial class Plugin {
   var a=s.From*screen;var b=s.To*screen;
   float ratio=shotRatios[Math.Clamp(cfg.ShotRatio,0,2)],reach=11*u;
   int zone=0;
-  var grip=Pt((a.X+b.X)/2-46*u,a.Y+10*u);var gripSize=Pt(92*u,30*u);
+  string held=s.Auto&&s.Aimed?"已对准"+partNames[s.Slot]:"拖动位置";float gw=(s.Auto&&s.Aimed?126:92)*u;
+  var grip=Pt((a.X+b.X)/2-gw/2,a.Y+10*u);var gripSize=Pt(gw,30*u);
   bool onBar=io.MousePos.X>=shotBarPos.X&&io.MousePos.Y>=shotBarPos.Y&&io.MousePos.X<=shotBarPos.X+shotBarSize.X&&io.MousePos.Y<=shotBarPos.Y+shotBarSize.Y;
   if(!waiting&&!onBar&&s.Grab==0&&!s.Picking){
    if(mouse.X>=grip.X&&mouse.X<=grip.X+gripSize.X&&mouse.Y>=grip.Y&&mouse.Y<=grip.Y+gripSize.Y)zone=Moving;
@@ -193,7 +198,7 @@ public sealed partial class Plugin {
    if(take){
     At(origin);ImGui.InvisibleButton("shotArea",screen);
     if(ImGui.IsItemActivated()){
-     s.Grab=s.Picking?1:zone;s.Origin=mouse;s.Start=a;s.End=b;
+     s.Grab=s.Picking?1:zone;s.Origin=mouse;s.Start=a;s.End=b;s.Auto=false;
     }
     ImGui.SetMouseCursor(s.Picking||s.Grab==1?ImGuiMouseCursor.Hand:(s.Grab!=0?s.Grab:zone) switch{
      Moving=>ImGuiMouseCursor.ResizeAll,EdgeL or EdgeR=>ImGuiMouseCursor.ResizeEw,EdgeT or EdgeB=>ImGuiMouseCursor.ResizeNs,
@@ -247,8 +252,8 @@ public sealed partial class Plugin {
    foreach(var corner in new[]{p,Pt(q.X,p.Y),q,Pt(p.X,q.Y),Pt((p.X+q.X)/2,p.Y),Pt((p.X+q.X)/2,q.Y),Pt(p.X,(p.Y+q.Y)/2),Pt(q.X,(p.Y+q.Y)/2)}){
     DL.AddCircleFilled(corner,6.5f*u,C(Col(0x0d1420,.9f)),20);DL.AddCircleFilled(corner,4.6f*u,C(light),20);
    }
-   grip=origin+Pt((a.X+b.X)/2-46*u,a.Y+10*u);
-   Rect(grip,gripSize,Col(0x0d1420,zone==Moving||s.Grab==Moving?.95f:.72f),15*u);Label(grip+gripSize/2,"拖动位置",light,F*.9f,true);
+   grip=origin+Pt((a.X+b.X)/2-gw/2,a.Y+10*u);
+   Rect(grip,gripSize,Col(0x0d1420,zone==Moving||s.Grab==Moving?.95f:.72f),15*u);Label(grip+gripSize/2,held,light,F*.9f,true);
    string dims=(int)MathF.Round(b.X-a.X)+" × "+(int)MathF.Round(b.Y-a.Y);
    var tag=Pt(q.X-Measure(dims)-20*u,q.Y-F-18*u);
    Rect(tag,Pt(Measure(dims)+12*u,F+10*u),Col(0x0d1420,.72f),7*u);Label(tag+Pt(6*u,5*u),dims,light,F);
@@ -281,7 +286,7 @@ public sealed partial class Plugin {
    }
    if(WideButton("shotNow","拍下框里的画面","Image",176*u,true)){s.Error="";s.Picking=false;s.Due=Environment.TickCount64;}
    Same();if(WideButton("shotLater","3 秒后拍","Clock3",116*u)){s.Error="";s.Picking=false;s.Due=Environment.TickCount64+3000;}
-   Same();if(WideButton("shotPick",s.Picking?"正在框选":"重新框选","ScanLine",120*u))s.Picking=!s.Picking;
+   Same();if(WideButton("shotPick",s.Picking?"正在框选":"重新框选","ScanLine",120*u)){s.Picking=!s.Picking;s.Auto=false;}
    Same(0,18*u);
    for(int i=0;i<3;i++){
     if(i>0)Same(0,2*u);
@@ -315,20 +320,20 @@ public sealed partial class Plugin {
    var at=p+Pt(pad,58*u)+(room-picture)/2;
    DL.AddImageRounded(frame.Handle,at,at+picture,Vector2.Zero,Vector2.One,0xffffffff,8*u*roundness);Border(at,picture,edge,8*u);
    var card=p+Pt(size.X-side-pad,58*u);
-   Label(card,"在衣柜里的样子",muted,F);
+   Label(card,s.Pick!=""?"在精选里的样子":"在衣柜里的样子",muted,F);
    card+=Pt(0,F+12*u);
-   var box=Pt(side,side/1.6f);
+   var box=s.Pick!=""?Pt(side*.72f,side*.85f):Pt(side,side/1.6f);
    Rect(card,box+Pt(0,48*u),panel,10*u);
    // Tall pictures are shown whole in the wardrobe, wide ones fill the card.
-   bool fit=original.Y>original.X;
+   bool fit=s.Pick==""&&original.Y>original.X;
    float zoom=fit?Math.Min(box.X/original.X,box.Y/original.Y):Math.Max(box.X/original.X,box.Y/original.Y);
    var crop=fit?Vector2.Zero:(Vector2.One-box/(original*zoom))/2;var shift=fit?(box-original*zoom)/2:Vector2.Zero;
    DL.AddImageRounded(frame.Handle,card+shift,card+box-shift,crop,Vector2.One-crop,0xffffffff,10*u*roundness);
-   Label(card+Pt(12*u,box.Y+(48*u-F)/2),s.Title,ink,F,false,side-24*u);Border(card,box+Pt(0,48*u),edge,10*u);
+   Label(card+Pt(12*u,box.Y+(48*u-F)/2),s.Title,ink,F,false,box.X-24*u);Border(card,box+Pt(0,48*u),edge,10*u);
    At(p+Pt(pad,size.Y-66*u));
    if(saving){ImGui.AlignTextToFramePadding();Hint("正在保存…");return;}
    if(ImGui.IsKeyPressed(ImGuiKey.Escape,false)){EndPhoto();return;}
-   if(WideButton("useShot","设为封面","Check",148*u,true,44)){s.Error="";s.Stopper.CancelAfter(TimeSpan.FromSeconds(15));s.Encoding=EncodeCover(s);}
+   if(WideButton("useShot",s.Pick!=""?"就用这张":"设为封面","Check",148*u,true,44)){s.Error="";s.Stopper.CancelAfter(TimeSpan.FromSeconds(15));s.Encoding=EncodeCover(s);}
    Same();if(WideButton("redoShot","重拍","RotateCcw",108*u,false,44)){s.Frame.Dispose();s.Frame=null;s.Error="";return;}
    Same();if(WideButton("dropShot","不要了","",92*u,false,44)){EndPhoto();return;}
    if(s.Error!=""){Same();ImGui.AlignTextToFramePadding();ImGui.PushStyleColor(ImGuiCol.Text,danger);ImGui.TextUnformatted(Brief(s.Error,40));ImGui.PopStyleColor();}
