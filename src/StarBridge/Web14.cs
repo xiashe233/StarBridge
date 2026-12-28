@@ -89,11 +89,12 @@ internal sealed class WebBridge:IDisposable {
 }
 public sealed partial class Plugin {
  internal sealed record WebMod(string Url,string Title,string Author,string Affects);
- sealed record WebArrival(string File,WebMod Mod,string Image,bool Sure,bool Chosen,long Time);
+ sealed record WebArrival(string File,WebMod Mod,string Image,bool Sure,bool Chosen,long Time,string Near="");
  WebBridge web;
  long webNext,webList;
  string webError="",webSeen="";
- bool webChoice;
+ bool webChoice,coverLater,coverMore;
+ string coverQuery="";
  readonly List<WebArrival> arrivals=new(),asking=new();
  readonly Queue<(string folder,string image,bool onlyEmpty)> coverQueue=new();
  string PluginDir=>Path.GetDirectoryName(Path.GetDirectoryName(exe))??"";
@@ -173,20 +174,22 @@ public sealed partial class Plugin {
    if(image=="")return;
    var owners=list.Keys.Where(k=>WebId(SourcePage(k))==WebId(url)).ToArray();
    if(owners.Length==1){coverQueue.Enqueue((owners[0],image,false));Notice("网站图片已设为「"+list[owners[0]]+"」的封面");}
-   else{AskArrival(new("",mod,image,false,true,now));}
+   else AskArrival(new("",mod,image,false,true,now,owners.OrderByDescending(InstalledAt).FirstOrDefault()??""));
    return;
   }
   string file=Cut(m,"file",1000);
   var arrival=new WebArrival(file,mod,image,Yes(m,"sure"),false,now);
   // The package may already be installed when the browser reports it.
   var done=cfg.Receipts.Where(r=>r.Root==path&&r.Kind=="done"&&r.Folder!=""&&SameDownload(r.File,file)&&list.ContainsKey(r.Folder)).Select(r=>r.Folder).Distinct().ToArray();
-  if(done.Length>0){if(arrival.Sure)foreach(var k in done)LinkWeb(k,arrival);else AskArrival(arrival);}
+  if(done.Length>0){if(arrival.Sure)foreach(var k in done)LinkWeb(k,arrival);else AskArrival(arrival with{Near=done[0]});}
   else{arrivals.RemoveAll(a=>SameDownload(a.File,file));arrivals.Add(arrival);if(arrivals.Count>30)arrivals.RemoveAt(0);}
  }
  void AskArrival(WebArrival a){
   if(asking.Any(x=>x.File!=""&&SameDownload(x.File,a.File)))return;
+  if(a.Image==""){Notice("网站图片没取到。想要封面，可以在网页上复制图片，再到模组详情粘贴",false);return;}
   asking.Add(a);if(asking.Count>10)asking.RemoveAt(0);
-  Notice("浏览器传来一张封面，打开星匣选一下给哪个模组");
+  if(asking.Count==1){coverMore=false;coverQuery="";}
+  coverLater=false;Notice("浏览器传来一张封面，确认一下给哪个模组");
  }
  void LinkWeb(string k,WebArrival a){
   cfg.Web[TrackKey(k)]=a.Mod;webList=0;
@@ -197,7 +200,7 @@ public sealed partial class Plugin {
  void WebInstalled(string folder,string source){
   if(source=="")return;
   var hit=arrivals.FirstOrDefault(a=>SameDownload(a.File,source));if(hit==null)return;
-  if(hit.Sure)LinkWeb(folder,hit);else AskArrival(hit);
+  if(hit.Sure)LinkWeb(folder,hit);else AskArrival(hit with{Near=folder,Time=Environment.TickCount64});
  }
  void ClearCoverTemp(){
   try{foreach(var f in Directory.EnumerateFiles(CoverTemp))if(DateTime.UtcNow-File.GetLastWriteTimeUtc(f)>TimeSpan.FromDays(2)&&!Link(f))File.Delete(f);}catch(Exception e){log.Debug(e,"清理临时封面");}
@@ -236,21 +239,50 @@ public sealed partial class Plugin {
   bool mine=Path.GetDirectoryName(file)==CoverTemp;
   Run("cover",new JsonObject{{"file",file},{"discard",mine}},new[]{k});
  }
- void WebPage(){
-  if(asking.Count>0){
-   var a=asking[0];
-   Gold("这张网站封面给哪个模组？");
-   var p=P();ImageBox(a.Image,p,Pt(190*u,120*u),8*u,"Image",true);
-   At(p+Pt(208*u,0));ImGui.BeginGroup();
-   Wrap(a.Mod.Title==""?"没读到标题":a.Mod.Title);Hint(a.Mod.Author+(a.File!=""?"   ·   "+Path.GetFileName(a.File):""));
-   ImGui.EndGroup();At(p+Pt(0,132*u));
-   var near=(list.ContainsKey(focus)?new[]{focus}:Array.Empty<string>()).Concat(list.Keys.OrderByDescending(InstalledAt)).Distinct().Take(6);
-   foreach(var k in near)if(B(Brief(list[k],44)+"##web"+k)){
-    asking.RemoveAt(0);LinkWeb(k,a with{Chosen=true});message="已设为「"+list[k]+"」的封面";return;
+ // Waits for a quiet moment, and briefly for a mod that was added a second ago to be listed.
+ bool CoverAsking{get{
+  if(asking.Count==0||coverLater||!connected||list.Count==0||shot!=null)return false;
+  if(condition13!=null&&(condition13[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]||Loading14))return false;
+  var a=asking[0];return a.Near==""||list.ContainsKey(a.Near)||Environment.TickCount64-a.Time>20000;
+ }}
+ string CoverGuess(WebArrival a)=>list.ContainsKey(a.Near)?a.Near:list.Keys.OrderByDescending(InstalledAt).FirstOrDefault()??"";
+ void NextCover(){if(asking.Count>0)asking.RemoveAt(0);coverMore=false;coverQuery="";}
+ void GiveCover(string k){
+  if(asking.Count==0||!list.ContainsKey(k))return;
+  var a=asking[0];NextCover();LinkWeb(k,a with{Chosen=true});message="已设为「"+list[k]+"」的封面";
+ }
+ void CoverAskWindow(){
+  var a=asking[0];string guess=CoverGuess(a);bool open=true;
+  var view=ImGui.GetMainViewport();
+  ImGui.SetNextWindowPos(view.WorkPos+view.WorkSize/2,ImGuiCond.Appearing,Pt(.5f,.5f));
+  ImGui.SetNextWindowSize(Pt(500*u,0),ImGuiCond.Always);
+  ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding,Pt(20*u,17*u));
+  bool visible=ImGui.Begin("浏览器传来一张封面"+(asking.Count>1?"，还有 "+(asking.Count-1)+" 张":"")+"###star14Cover",ref open,ImGuiWindowFlags.AlwaysAutoResize|ImGuiWindowFlags.NoCollapse|ImGuiWindowFlags.NoSavedSettings);
+  try{
+   if(!visible)return;
+   var p=P();float width=W(),tall=Math.Min(290*u,view.WorkSize.Y*.36f);
+   ImageBox(a.Image,p,Pt(width,tall),9*u,"Image",true);At(p+Pt(0,tall+9*u));
+   if(a.Mod.Title!="")Hint("网页上的名字："+Brief(a.Mod.Title,60));
+   if(coverMore){
+    Gold("选一下给哪个模组");
+    ImGui.SetNextItemWidth(W());ImGui.InputTextWithHint("##coverFind","搜名字，下面是最近安装的",ref coverQuery,100);
+    var near=list.Keys.Where(k=>SearchMatch(k,coverQuery)).OrderByDescending(InstalledAt).Take(6).ToArray();
+    if(near.Length==0)Hint("没找到，换个名字试试");
+    foreach(var k in near)if(WideButton("cover/"+k,Brief(list[k],40),"",W(),false,36)){GiveCover(k);return;}
+    Gap(3*u);if(B("返回"))coverMore=false;
+   }else{
+    Gold(a.Near==guess&&a.File!=""?"是刚刚安装的这件吗？":"是给这件模组的吗？");
+    var q=P();var box=Pt(W(),62*u);Rect(q,box,panel,8*u);
+    ImageBox(Str(cards.GetValueOrDefault(guess),"pic"),q+Pt(8*u,7*u),Pt(64*u,48*u),6*u,"Shirt",false,false);
+    Label(q+Pt(86*u,(box.Y-F)/2),list.GetValueOrDefault(guess)??"",ink,F*1.05f,false,box.X-98*u,true);
+    At(q+Pt(0,box.Y+10*u));
+    if(Primary("是，设为封面")){GiveCover(guess);return;}
+    Same();if(B("不是，选别的"))coverMore=true;
    }
-   if(B("都不是，忽略")){asking.RemoveAt(0);return;}
-   Div();
-  }
+   Same();if(B("不要这张"))NextCover();
+  }finally{ImGui.End();ImGui.PopStyleVar();if(!open){coverLater=true;message="封面先留着，打开星匣点顶部的提示可以再选";}}
+ }
+ void WebPage(){
   Gold("网站封面的方式");
   if(Tab("自己复制粘贴",cfg.WebCover==1))SetWebMode(1);
   Same();if(Tab("Edge 浏览器组件",cfg.WebCover==2)&&cfg.WebCover!=2)SetWebMode(2);
