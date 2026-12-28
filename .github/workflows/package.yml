@@ -88,4 +88,11 @@ jobs:
                   if f.is_file(): z.write(f,f.relative_to(root).as_posix())
           "
           sha256sum StarBridge.zip
-          gh release create "$GITHUB_REF_NAME" StarBridge.zip --title "星匣 StarBridge ${GITHUB_REF_NAME#v} 正式版" --notes-file .github/release-notes.md --verify-tag
+          title="星匣 StarBridge ${GITHUB_REF_NAME#v} 正式版"
+          # Publishing on the website creates the tag, so the release is usually there already.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" StarBridge.zip
+            gh release edit "$GITHUB_REF_NAME" --title "$title" --notes-file .github/release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" StarBridge.zip --title "$title" --notes-file .github/release-notes.md --verify-tag
+          fi
