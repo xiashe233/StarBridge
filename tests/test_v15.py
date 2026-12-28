@@ -106,7 +106,7 @@ class Tencent(base.Case):
         self.server(lambda t, g: '泽布伦的夜幕')
         with mock.patch.object(engine, 'memories', dict):
             import sqlite3
-            with sqlite3.connect(engine.DATA / '缓存.sqlite') as db: db.execute('DELETE FROM cache')
+            db = sqlite3.connect(engine.DATA / '缓存.sqlite'); db.execute('DELETE FROM cache'); db.commit(); db.close()
             row = self.run_job(op='preview', again=True)['rows'][0]
         self.assertEqual((row['src'], row['original'], row['dst']), ('错误的译名', 'Zebulon Nightfall', '泽布伦的夜幕'))
         self.run_job(op='commit', rows=[row])
