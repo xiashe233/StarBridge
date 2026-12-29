@@ -2,7 +2,7 @@
   "Name": "星匣 · FF14 模组管家",
   "InternalName": "StarBridge",
   "Author": "夏舍 · Xaes",
-  "AssemblyVersion": "1.4.1.0",
+  "AssemblyVersion": "1.4.1.1",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "Description": "1.4 正式版。输入 /star 打开星匣，/star help 查看图文教程，/star quick 打开快捷衣柜，/star sync 补登记。需要 Penumbra，试穿和换装另需 Glamourer。请完整保留 StarCore 和 Icons.png，只启用一个星匣版本。首次使用可下载独立离线模型、选择 API 或仅安装。请先自行备份重要文件。",
