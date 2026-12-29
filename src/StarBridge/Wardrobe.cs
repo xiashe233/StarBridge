@@ -10,7 +10,10 @@ public sealed partial class Plugin {
  readonly Dictionary<string,bool?> checkedStates=new();
  bool? EnabledNow(string k){
   if(!connected||current==Guid.Empty)return null;
-  if(!checkedStates.TryGetValue(k,out var b)){
+  bool known=checkedStates.TryGetValue(k,out var b);
+  if(!known||staleStates.Contains(k)&&Environment.TickCount64>=staleNext){
+   if(known)staleNext=Environment.TickCount64+15;
+   staleStates.Remove(k);
    try{b=State(k).enabled;}catch{b=null;}
    checkedStates[k]=b;
   }
@@ -75,6 +78,7 @@ public sealed partial class Plugin {
   string query=translating?trSearch:search;
   var criteria=(section,query,translating?"全部":filter,translating?"最近安装":sort,list.Count,filter=="已选"?selection.Count:0);
   if(lastOrder!=null&&criteria==lastQuery)return lastOrder;
+  if(ByState&&!translating&&checkedStates.Count<list.Count)ReadStates();
   var items=list.Keys.Where(k=>{
    if(translating)return SearchMatch(k,query);
    if(section=="我的收藏"&&!cfg.Favorites.Contains(k))return false;

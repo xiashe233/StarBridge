@@ -206,8 +206,7 @@ public sealed partial class Plugin{
   }
  }
  float Measure(string s,float scale=1)=>ImGui.CalcTextSize(s).X*scale;
- string Fit(string s,float width,float px){
-  if(string.IsNullOrEmpty(s))return "";
+ string FitNow(string s,float width,float px){
   s=s.Replace('\n',' ').Replace('\r',' ');if(s.Length>240)s=Brief(s,235);
   if(Measure(s,px/F)<width)return s;
   int lo=0,hi=s.Length;

@@ -4,12 +4,13 @@ using Dalamud.Game.Command;
 using Dalamud.Bindings.ImGui;
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using System.Collections.Generic;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.1.1")]
 namespace StarBridge;
 public sealed partial class Plugin : IDalamudPlugin {
  readonly IDalamudPluginInterface pi;
@@ -23,15 +24,18 @@ public sealed partial class Plugin : IDalamudPlugin {
  readonly HashSet<string> checkedIds=new(StringComparer.OrdinalIgnoreCase);
  readonly Dictionary<string,int> registerTries=new();
  void Discover(string root,bool manual){
+  if(folderScan==null){folderScan=Task.Run(()=>OwnFolders(root));next=Math.Min(next,Environment.TickCount64+120);return;}
+  if(!folderScan.IsCompleted){next=Math.Min(next,Environment.TickCount64+120);return;}
+  var scan=folderScan;folderScan=null;
   if(manual)registerTries.Clear();
   if(scannedRoot!=root||manual){checkedIds.Clear();scannedRoot=root;}
   nextScan=Environment.TickCount64+15000;
   var before=pi.GetIpcSubscriber<Dictionary<string,string>>("Penumbra.GetModList").InvokeFunc();
   int added=0,errors=0,known=0;
   string detail="";
-  foreach(var d in Directory.EnumerateDirectories(root,"Star_*")){
+  foreach(var d in scan.GetAwaiter().GetResult()){
    string folder=Path.GetFileName(d);
-   if(!Regex.IsMatch(folder,@"^Star_[0-9a-f]{12}_.{1,68}$"))continue;
+   if(Path.GetDirectoryName(d)!=root){nextScan=0;break;}
    if(before.ContainsKey(folder)){known++;continue;}
    try{
     if((File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)continue;
@@ -138,11 +142,10 @@ public sealed partial class Plugin : IDalamudPlugin {
  }
  void Sync(){
   var refreshed=pi.GetIpcSubscriber<Dictionary<string,string>>("Penumbra.GetModList").InvokeFunc();
-  if(refreshed.Count!=list.Count||refreshed.Any(x=>!list.TryGetValue(x.Key,out var old)||old!=x.Value))cardsDirty=true;
-  list=refreshed;InvalidateOrder();
+  bool changed=refreshed.Count!=list.Count||refreshed.Any(x=>!list.TryGetValue(x.Key,out var old)||old!=x.Value);
+  list=refreshed;if(changed){cardsDirty=true;InvalidateOrder();}
   var col=pi.GetIpcSubscriber<byte,(Guid,string)?>("Penumbra.GetCollection").InvokeFunc(226);
-  checkedStates.Clear();current=col?.Item1??Guid.Empty;currentName=col?.Item2??"无";
-  
+  var was=current;current=col?.Item1??Guid.Empty;currentName=col?.Item2??"无";AgeStates(was);
  }
  (bool enabled, Dictionary<string,List<string>> settings) State(string f){
   var res=pi.GetIpcSubscriber<Guid,string,string,bool,(int,(bool,int,Dictionary<string,List<string>>,bool)?)>("Penumbra.GetCurrentModSettings.V5").InvokeFunc(current,f,"",true);

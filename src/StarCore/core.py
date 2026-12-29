@@ -85,6 +85,37 @@ def displaypic(p,m):
    if f.is_file() and not lib.linked(f):custom=f
  f=custom if custom.is_file() else art.cover(p,m)
  return str(f) if f and f.suffix.lower() in ('.png','.jpg','.jpeg','.webp') and f.stat().st_size<=16*1024**2 else ''
+def small(f):
+ """The picture a list should show: a small copy when one exists. Second value: a copy still has to be made."""
+ if not f:return '',False
+ p=Path(f);s=p.stat()
+ if s.st_size<=150000 or p.parent==DATA/'我的封面':return f,False
+ base=DATA/'缩略图'/key(f'{f}|{s.st_size}|{s.st_mtime_ns}')
+ for ext in ('.jpg','.png'):
+  if base.with_suffix(ext).is_file():return str(base.with_suffix(ext)),False
+ return f,True
+def shrink(f):
+ again,todo=small(f)
+ if not todo:return again
+ s=Path(f).stat();base=DATA/'缩略图'/key(f'{f}|{s.st_size}|{s.st_mtime_ns}')
+ with art.Image.open(f) as im:
+  if im.width*im.height>120000000:raise ValueError('图片过大')
+  im.draft('RGB',(1260,960))
+  im=art.ImageOps.exif_transpose(im);im.thumbnail((720,540))
+  clear=im.mode in ('RGBA','LA','PA') or 'transparency' in im.info
+  if clear:im=im.convert('RGBA');clear=im.getextrema()[3][0]<255
+  out=io.BytesIO()
+  if clear:im.save(out,format='PNG')
+  else:im.convert('RGB').save(out,format='JPEG',quality=88)
+ dst=base.with_suffix('.png' if clear else '.jpg');lib.atom(dst,out.getvalue());return str(dst)
+def shrinks(q,root):
+ from concurrent.futures import ThreadPoolExecutor
+ def one(k):
+  try:return k,shrink(displaypic(root/k,mod(root,k)[1]))
+  except Exception:return k,''
+ require(len(q['ids'])<=100,'一次最多 100 张')
+ # Two at a time, so the game keeps the rest of the processor.
+ with ThreadPoolExecutor(2) as pool:return dict(pics={k:v for k,v in pool.map(one,q['ids']) if v},msg='')
 def labels(m):
  return {**swap.choices(m),**{s:'发型 '+s for s in art.hairs(m)}}
 def undo_copy(root,k,token):
@@ -383,14 +414,16 @@ def dispatch(q):
  if op=='park12':return mgr.park(q,root)
  if op=='vault12':return mgr.vault(root)
  if op=='restore12':return mgr.restore(q,root)
+ if op=='thumbs':return shrinks(q,root)
  if op=='library':
-  cards=[]
+  cards=[];slow=[]
   for k,(md,m) in mods(root):
    try:
-    profile=wardrobe11.classify(m)
-    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',**profile,raw=plus.originals(md).get(('Name',),''),site=art.website(m),smart=plus.labels(m),blurb=str(m.get("Description") or "")[:500],pic=displaypic(md.p.parent,m),bk=md.saved,left=len(md.select([False,True,True])),pending=[sum(1 for _ in md.select(f)) for f in ([True,False,False],[False,True,False],[False,False,True])],date=int(md.p.stat().st_ctime)))
+    profile=wardrobe11.classify(m);pic,todo=small(displaypic(md.p.parent,m))
+    cards.append(dict(k=k,name=md.name,a=m.get('Author') or '未知作者',v=m.get('Version') or '',**profile,raw=plus.originals(md).get(('Name',),''),site=art.website(m),smart=plus.labels(m),blurb=str(m.get("Description") or "")[:500],pic=pic,bk=md.saved,left=len(md.select([False,True,True])),pending=[sum(1 for _ in md.select(f)) for f in ([True,False,False],[False,True,False],[False,False,True])],date=int(md.p.stat().st_ctime)))
+    if todo:slow.append(k)
    except Exception:continue
-  return dict(cards=cards,msg=f'读取了 {len(cards)} 个可编辑模组')
+  return dict(cards=cards,slow=slow,msg=f'读取了 {len(cards)} 个可编辑模组')
  if op=='batchRepair':
   return recovery11.batch(root,q['plans'],mod,report)
  if op=='health':

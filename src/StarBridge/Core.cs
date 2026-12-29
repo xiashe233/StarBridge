@@ -125,7 +125,7 @@ public sealed partial class Plugin {
   catch(Exception e){Fail("设置未保存  "+e.Message);}
  }
  void Stop(){
-  disposed=true;web?.Dispose();web=null;EndPhoto();titleFace?.Dispose();modelCancel?.Cancel();fineCancel?.Cancel();token=pass=reviewPW="";Save();dialogs?.Reset();
+  disposed=true;thumbStop.Cancel();web?.Dispose();web=null;EndPhoto();titleFace?.Dispose();modelCancel?.Cancel();fineCancel?.Cancel();token=pass=reviewPW="";Save();dialogs?.Reset();
   // A child finishes atomic writes on its own if the UI is unloaded.
  }
  void Show(){folded=false;opened=true;refresh=0;}
@@ -284,7 +284,7 @@ public sealed partial class Plugin {
     duplicates12=vault12=null;checkedStates.Clear();lastContent="";break;
    case "library":
     InvalidateOrder();cards.Clear();foreach(var v in Arr(r,"cards"))cards[Str(v,"k")]=v.AsObject();
-    homePoll=0;summary=msg;ApplyTagRules();return;
+    QueueThumbs(r);homePoll=0;summary=msg;ApplyTagRules();return;
    case "detail":
     fitNote="";focus=j.Ids[0];detail=r;LoadWearList(focus);tags=Tag(focus);cover="";source="";targets=new();
     if(chooseTarget){
@@ -391,7 +391,7 @@ public sealed partial class Plugin {
    catch(Exception e){Notice(e.Message);}
   }
   UpdatePhoto();
-  JewelTick();WebTick();RecheckTick();
+  JewelTick();ThumbTick();WebTick();RecheckTick();
   if(shot!=null){WatchDownloads();return;}
   if(!detected&&!Busy){detected=true;Run("detect");return;}
   if(pendingOpen!=""&&!Busy&&connected){

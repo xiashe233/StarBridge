@@ -20,7 +20,7 @@ public sealed partial class Plugin {
  static byte SlotKind(byte slot)=>slot==13?(byte)12:slot;
  Pick FindPick(string mod,byte slot,ulong item)=>cfg.Picks.FirstOrDefault(p=>p.Mod==mod&&p.Item==item&&SlotKind(p.Slot)==SlotKind(slot));
  string PickTitle(Pick p)=>p.Name!=""?p.Name:list.GetValueOrDefault(p.Mod,p.ModName);
- string PickPic(Pick p)=>File.Exists(p.Cover)?p.Cover:Str(cards.GetValueOrDefault(p.Mod),"pic");
+ string PickPic(Pick p)=>Present(p.Cover)?p.Cover:Str(cards.GetValueOrDefault(p.Mod),"pic");
  void SetPick(Pick p){int i=cfg.Picks.FindIndex(x=>x.Id==p.Id);if(i<0)return;cfg.Picks[i]=p;Save();}
  void FlipPick(string mod,byte slot,ulong item,string itemName,string look){
   if(FindPick(mod,slot,item) is {} old){

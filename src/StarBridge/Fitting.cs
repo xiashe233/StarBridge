@@ -67,8 +67,9 @@ public sealed partial class Plugin {
   if(result.code!=0||result.state?["Equipment"] is not JObject gear)throw new Exception("Glamourer 无法读取当前人形角色，请退出变身或过场后重试");
   return result.state;
  }
- Dictionary<byte,Piece> ReadEquipment(){
-  var gear=(JObject)CurrentState()["Equipment"];
+ Dictionary<byte,Piece> ReadEquipment()=>ReadEquipment(CurrentState());
+ static Dictionary<byte,Piece> ReadEquipment(JObject state){
+  var gear=(JObject)state["Equipment"];
   var outfit=new Dictionary<byte,Piece>();
   foreach(var (slot,name) in slotNames){
    if(gear[name] is not JObject item||item["ItemId"]==null)continue;

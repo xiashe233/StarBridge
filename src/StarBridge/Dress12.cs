@@ -87,7 +87,7 @@ public sealed partial class Plugin {
   if(readback==null||textures==null||Busy)throw new Exception("截图暂不可用");
   EnsureConnection();EndPhoto();shot=NewShot();shot.Look=name;shot.Key="";shot.Title=name;
  }
- string DressPic(DressSet d)=>File.Exists(d.Cover)?d.Cover:(d.Mods??new()).Select(m=>Str(cards.GetValueOrDefault(m.folder),"pic")).FirstOrDefault(s=>s!="")??"";
+ string DressPic(DressSet d)=>Present(d.Cover)?d.Cover:(d.Mods??new()).Select(m=>Str(cards.GetValueOrDefault(m.folder),"pic")).FirstOrDefault(s=>s!="")??"";
  void RenameDress(string old,string name,string tags){
   if(name=="")throw new Exception("名称不能为空");
   if(name!=old&&cfg.Dresses.ContainsKey(name))throw new Exception("已经有叫「"+name+"」的搭配");

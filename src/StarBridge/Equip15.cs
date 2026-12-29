@@ -92,9 +92,9 @@ public sealed partial class Plugin {
   wornNext=Environment.TickCount64+1200;
   try{
    LoadGear();
-   dyeGear=ReadEquipment();dyeNext=wornNext;
+   var state=CurrentState();dyeGear=ReadEquipment(state);dyeNext=wornNext;
    looksOn.Clear();
-   var gear=CurrentState()["Equipment"] as JObject;
+   var gear=state["Equipment"] as JObject;
    foreach(var (key,field,_,_) in showParts)if((gear?[key] as JObject)?[field] is JValue{Type:JTokenType.Boolean} v)looksOn[key]=(bool)v;
   }catch(Exception e){dyeGear=null;wornSeen=e.Message;}
  }
