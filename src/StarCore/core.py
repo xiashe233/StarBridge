@@ -3,7 +3,7 @@ from pathlib import Path
 import os,sys,json,zipfile,threading,shutil,uuid,re,tempfile,time,hashlib,urllib.request,io
 import manager12 as mgr, manage13 as plus
 import converter11,wardrobe11,recovery11,coat14
-import hymt,names as people
+import hymt,names as people,swap15
 import hub,engine,library as lib,artisan as art,swap,firstuse,bundle31,repair31
 from hub import read,encode,safe
 DATA=Path(os.environ['LOCALAPPDATA'])/'XaesStarBridge'/'StarCoffer3'
@@ -414,6 +414,10 @@ def dispatch(q):
  if op=='park12':return mgr.park(q,root)
  if op=='vault12':return mgr.vault(root)
  if op=='restore12':return mgr.restore(q,root)
+ if op in ('plan15','moves15'):
+  require(0<len(q['ids'])<=250,'请先勾选 1 到 250 个模组')
+  if op=='plan15':return swap15.plan(q,root,mods(root),report)
+  return swap15.apply(q,root,mods(root),stop,report,DATA)
  if op=='thumbs':return shrinks(q,root)
  if op=='library':
   cards=[];slow=[]

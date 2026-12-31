@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.1.1")]
+[assembly: System.Reflection.AssemblyVersion("1.4.2.0")]
 namespace StarBridge;
 public sealed partial class Plugin : IDalamudPlugin {
  readonly IDalamudPluginInterface pi;

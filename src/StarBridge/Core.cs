@@ -133,7 +133,7 @@ public sealed partial class Plugin {
  void Connected(bool state){if(state&&!connected){checkedIds.Clear();nextScan=0;refresh=0;cardsDirty=true;}connected=state;}
  void ChangedRoot(){
   EndPhoto();
-  Clear13();Clear12();ResetFilters();repairSummary="";upgradeFile="";ResetDownloadRoot();recentlySeen.Clear();checkedStates.Clear();diagnosis=repairInfo=null;repairMod=repairSrc=healthText="";lines=new();selection.Clear();editIds.Clear();cards.Clear();list.Clear();undo.Clear();
+  Clear13();Clear12();ClearSwap();ResetFilters();repairSummary="";upgradeFile="";ResetDownloadRoot();recentlySeen.Clear();checkedStates.Clear();diagnosis=repairInfo=null;repairMod=repairSrc=healthText="";lines=new();selection.Clear();editIds.Clear();cards.Clear();list.Clear();undo.Clear();
   if(path!=""){activeReceipt=null;waiting.Clear();review=null;}
   detail=new();targets=new();rows=new();confirm=null;focus="";current=Guid.Empty;cardsDirty=true;refresh=0;
  }
@@ -239,15 +239,16 @@ public sealed partial class Plugin {
   if(api){q["useApi"]=true;q["url"]=endpoint;q["model"]=model;q["secret"]=token;}
   job=new Job(op,path,Str(q,"file"),automatic,autoEnable&&op=="install",current,ids,Str(q,"password"));
   var input=q.ToJsonString();
-  progress=op switch{"library"=>"整理衣柜","detect"=>"识别本机目录","health"=>"检查文件","move"=>"创建副本","word"=>"读取个人词库","upgrade"=>"转换旧包","fetch"=>"下载模组","preview"=>"生成预览","commit"=>"备份并写入",_=>"检查文件并处理"};
+  progress=op switch{"library"=>"整理衣柜","detect"=>"识别本机目录","health"=>"检查文件","move"=>"创建副本","plan15"=>"配装备","moves15"=>"换装备","word"=>"读取个人词库","upgrade"=>"转换旧包","fetch"=>"下载模组","preview"=>"生成预览","commit"=>"备份并写入",_=>"检查文件并处理"};
   jobStop?.Dispose();jobStop=new CancellationTokenSource();var stopping=jobStop.Token;
   task=Task.Run(()=>Execute(exe,input,s=>progress=s,stopping));
  }
  // Only jobs that never write into the mod directory may be stopped half way.
  CancellationTokenSource jobStop;
- bool CanStop=>Busy&&jobStop?.IsCancellationRequested==false&&job?.Op is "preview" or "note" or "names" or "health" or "space13" or "bin13" or "dupes12" or "vault12" or "conflict12" or "deps13" or "tags13" or "recognize13" or "cost" or "test" or "balance" or "backupList";
+ bool CanStop=>Busy&&jobStop?.IsCancellationRequested==false&&job?.Op is "preview" or "note" or "names" or "health" or "space13" or "bin13" or "dupes12" or "vault12" or "conflict12" or "deps13" or "tags13" or "recognize13" or "cost" or "test" or "balance" or "backupList" or "plan15"||Busy&&job?.Op=="moves15"&&!swapHalted;
  void StopJob(){
   if(!CanStop)return;
+  if(job.Op=="moves15"){HaltSwap();return;}
   prebill=false;progress="正在取消";jobStop.Cancel();
  }
  void Result(JsonObject r,Job j){
@@ -344,6 +345,7 @@ public sealed partial class Plugin {
      if(focus==f){detail["pic"]=Str(r,"pic");cover="";}
     }
     cardsDirty=true;break;
+   case "plan15":ReadPlan(r);return;
    case "move":detail=new();focus="";Navigate("我的衣柜");break;
   }
   if(op is "park12" or "restore12" or "install" or "trash13"){
@@ -366,6 +368,7 @@ public sealed partial class Plugin {
   }
   if(op=="install")RecoverOptions(r,ref msg);
   AfterAdd(Arr(r,"added"),j.Enable,j.Collection,ref msg,op=="restore12");
+  if(op=="moves15")msg=MadeSwaps(r);
   if(op is "install" or "move")ReceiveResults(r,j);
   DownloadResult(r,j);
   if(op=="install")QueueRecheck(r,j);
@@ -374,7 +377,7 @@ public sealed partial class Plugin {
   if(op=="move"&&Arr(r,"added").FirstOrDefault() is JsonNode moved&&list.ContainsKey(moved.ToString()))Inspect(moved.ToString());
   if(op=="coat14"){Redraw(false,true);if(section=="模组详情"&&focus==j.Ids[0])Inspect(focus);}
   if(op is "batchRepair" or "repair")Run("health",null,Array.Empty<string>());
-  if(msg.Length>0)Notice(msg,op is not ("cost" or "test" or "balance" or "install" or "inspect" or "probe" or "move"));
+  if(msg.Length>0)Notice(msg,op is not ("cost" or "test" or "balance" or "install" or "inspect" or "probe" or "move")&&!(op=="moves15"&&opened&&section=="批量换装备"));
  }
  string pendingOpen="";
  void OpenDetails(string folder){

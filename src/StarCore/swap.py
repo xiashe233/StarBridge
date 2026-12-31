@@ -130,14 +130,33 @@ def clone(source,stage,key,target):
  if key not in choices(m) or target not in [v for _,v in targets(key)]:raise ValueError('模组或可选目标已变化')
  verify(m,source)
  check_compatibility(m,key)
+ duplicate_all(source,stage)
+ slot,old=key.split(':')
+ if slot=='dance':dance(m,stage,old,target)
+ else:gear(m,stage,slot,old,target)
+ return rename(m,stage,'  →  '+target[0])
+def clone_parts(source,stage,pairs):
+ # Several slots in one copy. A slot that cannot move stays as it was and is reported.
+ m=read((source/'meta.json').read_bytes());have=choices(m);done=[];skipped=[]
+ verify(m,source)
+ if any(key not in have for key,_ in pairs):raise ValueError('模组已变化，请重新配一次')
+ duplicate_all(source,stage);extra=stage/'star_files'
+ for key,target in pairs:
+  slot,old=key.split(':');before=json.dumps(m);files=set(extra.glob('*')) if extra.is_dir() else set()
+  try:check_compatibility(m,key);gear(m,stage,slot,old,target);done.append(target[0])
+  except (ValueError,OSError,struct.error) as e:
+   m=json.loads(before);skipped.append(CN[slot]+'  '+str(e)[:160])
+   if extra.is_dir():
+    for f in set(extra.glob('*'))-files:f.unlink()
+ if not done:raise ValueError(skipped[0] if skipped else '没有选部位')
+ return rename(m,stage,'  →  '+done[0]+(f' 等 {len(done)} 件' if len(done)>1 else '')),skipped
+def duplicate_all(source,stage):
  for p in source.rglob('*'):
   if linked(p):raise ValueError('跳过含链接的目录')
   if p.is_file() and p.name not in ('meta.json','.star-install','heliosphere.json'):
    dst=stage/p.relative_to(source);dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dst)
- slot,old=key.split(':')
- if slot=='dance':dance(m,stage,old,target)
- else:gear(m,stage,slot,old,target)
- m.update(Name=m['Name']+'  →  '+target[0],LastWrite=stamp(),Identifier=ident())
+def rename(m,stage,tail):
+ m.update(Name=m['Name']+tail,LastWrite=stamp(),Identifier=ident())
  for g in m.get('Groups') or []:
   g['Id']=ident()
   for o in g.get('Options') or []:o['Id']=ident()

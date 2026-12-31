@@ -9,7 +9,11 @@ namespace StarBridge;
 // What the character is shown wearing, slot by slot: take a piece off, put it back, swap or dye it.
 // Laid out like Glamourer's own equipment list. Everything is a step of the same trial record, so it can be undone.
 public sealed partial class Plugin {
- sealed record Gear(uint Id,string Name,uint Icon,int Level);
+ sealed record Gear(uint Id,string Name,uint Icon,int Level){
+  public int Model,Variant;
+  // False for gear that also fills or hides other slots, or that only some characters can wear.
+  public bool Plain=true;
+ }
  Dictionary<byte,Gear[]> gearLists;
  Dictionary<uint,Gear> gearNames;
  readonly Dictionary<byte,(ulong actor,Piece piece,string mod)> tookOff=new();
@@ -34,7 +38,8 @@ public sealed partial class Plugin {
   foreach(var item in gameData.GetExcelSheet<Lumina.Excel.Sheets.Item>()){
    byte slot=SlotOf(item.EquipSlotCategory.RowId);if(slot==0)continue;
    string name=item.Name.ExtractText().Trim();if(name=="")continue;
-   all.Add((slot,new Gear(item.RowId,name,item.Icon,(int)item.LevelItem.RowId)));
+   all.Add((slot,new Gear(item.RowId,name,item.Icon,(int)item.LevelItem.RowId){
+    Model=(int)(item.ModelMain&0xffff),Variant=(int)(item.ModelMain>>16&0xffff),Plain=item.EquipSlotCategory.RowId is <=12 or 18&&item.EquipRestriction.RowId<=1}));
   }
   gearNames=all.ToDictionary(x=>x.gear.Id,x=>x.gear);
   gearLists=all.GroupBy(x=>x.slot).ToDictionary(g=>g.Key,g=>g.Select(x=>x.gear).OrderByDescending(x=>x.Level).ThenByDescending(x=>x.Id).ToArray());
