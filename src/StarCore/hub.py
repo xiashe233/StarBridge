@@ -201,6 +201,11 @@ def build(root,source,job,opts,stop,report):
    m=swap.clone(source,stage,opts['src'],opts['dst'])
    atom(stage/'meta.json',encode(m))
    key=hashlib.sha256((str(source)+str(opts['src'])+str(opts['dst'])+library.current(source/'meta.json')).encode()).hexdigest()
+  elif job=='moves':
+   import swap
+   m,opts['stats']['skipped']=swap.clone_parts(source,stage,opts['pairs'])
+   atom(stage/'meta.json',encode(m))
+   key=hashlib.sha256((str(source)+json.dumps(opts['pairs'])+library.current(source/'meta.json')).encode()).hexdigest()
   else:
    if source.stat().st_size>LIMIT:raise ValueError('安装包超过 3 GB')
    pack=openpack(source,tmp)
@@ -229,7 +234,7 @@ def build(root,source,job,opts,stop,report):
     aside=library.DATA/'残缺模组';aside.mkdir(exist_ok=True)
     shutil.move(left,aside/(left.name+'-'+uuid.uuid4().hex[:6]))
   if dest.exists() or next(root.glob('Star_'+key[:12]+'_*'),None):raise Duplicate('同一包或转换副本已存在，未重复安装')
-  old=installed(root,m,job!='move')
+  old=installed(root,m,job not in ('move','moves'))
   if old and job=='install' and opts.get('manage'):
    import manager12 as mgr
    if mgr.same_pack(root/old,key):raise Duplicate('同一包已经更新过，已跳过')
@@ -249,7 +254,7 @@ def build(root,source,job,opts,stop,report):
   if old:raise Duplicate('已有同名同作者或同标识模组，未覆盖 '+old)
   engine.guard(stop)
   if opts.get('preflight'):opts['preflight'](m,stage)
-  if job not in ('move','hair') and any(opts['flags']):
+  if job not in ('move','moves','hair') and any(opts['flags']):
    engine.names.add_author(m.get('Author'))
    model=engine.Engine();md=library.load(stage/'meta.json');flags=opts['flags']
    selected=md.select(flags)

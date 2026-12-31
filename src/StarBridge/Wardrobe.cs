@@ -113,7 +113,9 @@ public sealed partial class Plugin {
    if(B("全选结果 ("+Math.Min(keys.Count,250)+")")){selection.UnionWith(keys.Take(250));if(keys.Count>250)message="每批最多 250 件，已勾选前 250 件";}
    Same();if(B("清空"))selection.Clear();
    Same();if(Primary("汉化所选 ("+selection.Count+")")){trSearch="";Navigate("批量汉化");return;}
-   if(w>670*u){Same();if(B("导出")){if(selection.Count==1){Navigate("导出与拆分");return;}message="一次导出一件，请只勾选一个模组";}}
+   if(w>560*u){Same();if(B("换装备 ("+selection.Count+")")){if(selection.Count==0){message="请先勾选要换的模组";return;}swapMade=new();swapFailed=new();Navigate("批量换装备");PlanSwap();return;}
+    if(ImGui.IsItemHovered())ImGui.SetTooltip("给勾选的模组各换一件没人用的装备，先看表再确认");}
+   if(w>770*u){Same();if(B("导出")){if(selection.Count==1){Navigate("导出与拆分");return;}message="一次导出一件，请只勾选一个模组";}}
   }
   if(keys.Count==0){
    var c=P()+Pt(w/2,92*u);

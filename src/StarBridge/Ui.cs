@@ -25,7 +25,7 @@ public sealed partial class Plugin{
   ("搭配方案",new[]{("我的搭配","搭配方案"),("穿搭日历","穿搭日历")}),
   ("词库与记忆",new[]{("个人词库","个人词库"),("翻译记忆","翻译记忆")}),
   ("翻译接口",new[]{("接口","翻译接口"),("用量与预估","用量与预估")}),
-  ("更换目标",new[]{("装备","更换装备"),("舞蹈","更换舞蹈"),("发型","更换发型")}),
+  ("更换目标",new[]{("批量","批量换装备"),("装备","更换装备"),("舞蹈","更换舞蹈"),("发型","更换发型")}),
   ("模组体检",new[]{("缺失与修复","模组体检"),("前置检测","前置检测")}),
   ("冲突处理",new[]{("角色当前冲突","冲突处理"),("全部重叠","资源重叠")}),
   ("空间清理",new[]{("占用","空间管理"),("重复模组","重复清理"),("回收站","回收站")}),
@@ -528,6 +528,7 @@ public sealed partial class Plugin{
    case "翻译接口":Api();break;
    case "个人词库":case "翻译记忆":Words();break;
    case "用量与预估":Wrap(wordText);Div();Selected();Price13();if(Primary("估算所选模组用量"))Run("cost");Wrap(message);break;
+   case "批量换装备":SwapPage();break;
    case "更换装备":case "更换舞蹈":case "更换发型":Workshop();break;
    case "我的标签":Suggestions13();TagManager();break;
    case "当前穿搭":WornPage();break;
